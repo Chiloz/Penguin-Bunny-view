@@ -116,7 +116,25 @@ service cloud.firestore {
         allow read: if isSignedIn();
         allow create: if isSignedIn()
           && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.emoji is string && request.resource.data.emoji.size() <= 10;
+          // Emojis AND the quick comments ("What just happened?! 🤯"), which were over the old 10-char limit.
+          && request.resource.data.emoji is string && request.resource.data.emoji.size() <= 80;
+      }
+
+      // Live room chat (laptop sidebar). Anyone signed in can read/post as themselves; only the
+      // author or the host can delete. Messages are immutable once sent.
+      match /messages/{messageId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.senderName is string && request.resource.data.senderName.size() <= 100
+          && request.resource.data.timestamp == request.time;
+        allow delete: if isSignedIn() && (
+          resource.data.senderId == request.auth.uid
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        );
       }
 
       // Room Participants Subcollection Rules

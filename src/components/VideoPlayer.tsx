@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { collection, doc, getDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, doc, getDoc, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { AlertTriangle, ExternalLink, HardDrive, Loader2, Play, RefreshCw, RotateCcw, WifiOff } from 'lucide-react';
 import { db } from '../firebase';
 import { MediaItem, UserProfile } from '../types';
@@ -7,6 +7,7 @@ import { ShareInviteModal } from './ShareInviteModal';
 import { BottomSheet } from './player/BottomSheet';
 import { PlayerControls } from './player/PlayerControls';
 import { ActionBar } from './player/ActionBar';
+import { RoomChat, RoomChatMessage } from './player/RoomChat';
 import { RoomPanel, EpisodeItem } from './player/RoomPanel';
 import { SourceSetup, VIDEO_ACCEPT } from './player/SourceSetup';
 import { formatSeconds, naturalCompare } from './player/format';
@@ -88,6 +89,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   const [seriesEpisodes, setSeriesEpisodes] = useState<Array<{ title: string; streamUrl: string; number: number }>>([]);
   const [seriesTitle, setSeriesTitle] = useState('');
   const [mediaItem, setMediaItem] = useState<MediaItem | null>(null);
+  const [chatToast, setChatToast] = useState<RoomChatMessage | null>(null);
+  const [chatUnread, setChatUnread] = useState(0);
+  const panelTabRef = useRef<string>('chat');
 
   const fullscreenLike = nativeFullscreen || pseudoFullscreen || landscapePhone;
 
@@ -280,6 +284,30 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   useEffect(() => engine.onEnded(() => { if (flow.current.canNext) goNext(); }), [engine, goNext]);
 
   // -------------------------------------------------------------------------
+  // Laptop fullscreen: the chat sidebar is hidden, so new room messages pop up as a toast
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    if (narrow || !fullscreenLike) { setChatToast(null); return; }
+    let first = true;
+    const q = query(collection(db, `rooms/${roomId}/messages`), orderBy('timestamp', 'desc'), limit(1));
+    const unsub = onSnapshot(q, (snap) => {
+      if (first) { first = false; return; }
+      snap.docChanges().forEach((c) => {
+        if (c.type !== 'added') return;
+        const m = { id: c.doc.id, ...(c.doc.data() as any) } as RoomChatMessage;
+        if (m.senderId !== currentUser.uid) setChatToast(m);
+      });
+    }, () => {});
+    return () => unsub();
+  }, [narrow, fullscreenLike, roomId, currentUser.uid]);
+
+  useEffect(() => {
+    if (!chatToast) return;
+    const t = setTimeout(() => setChatToast(null), 6000);
+    return () => clearTimeout(t);
+  }, [chatToast]);
+
+  // -------------------------------------------------------------------------
   // "Continue watching": remember where this person is (cloud titles from the library only)
   // -------------------------------------------------------------------------
   useEffect(() => {
@@ -330,21 +358,44 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   }, [state.playing, scrubbing, sheetOpen, state.status, state.needsGesture, showControls]);
 
   // -------------------------------------------------------------------------
-  // Stage taps: tap = toggle controls, double-tap sides = +/-10s, double-tap centre = play/pause
+  // Stage taps NEVER pause/play (that annoyed people watching together):
+  //   tap / click        = show or hide the on-screen controls
+  //   double-tap sides   = -/+10s (touch)      double-click = fullscreen (mouse)
+  //   mouse hover        = controls appear, fade after a moment of stillness
+  // Pausing is always a deliberate press of the play/pause button (or Space / K).
   // -------------------------------------------------------------------------
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const flashKey = useRef(0);
 
+  const toggleControlsVisible = useCallback(() => {
+    setControlsVisible((v) => {
+      if (!v) {
+        if (hideTimer.current) clearTimeout(hideTimer.current);
+        hideTimer.current = setTimeout(() => setControlsVisible(false), CONTROLS_HIDE_MS);
+        return true;
+      }
+      // Keep them up while paused / loading; otherwise a second tap hides them.
+      if (!state.playing || state.status !== 'ready') return true;
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      return false;
+    });
+  }, [state.playing, state.status]);
+
+  const isOnControl = (t: EventTarget | null) =>
+    !!(t as HTMLElement | null)?.closest?.('button, a, input, textarea, select, [role="slider"], [data-controls]');
+
   const onStageClick = (e: React.MouseEvent) => {
     const stage = stageRef.current;
     if (!stage || state.status === 'error' || state.activeKind === 'embed') return;
+    if (isOnControl(e.target)) return; // clicks on buttons/sliders are handled by them
     const pointerType = (e.nativeEvent as PointerEvent).pointerType;
     const mouse = pointerType ? pointerType === 'mouse' : !isMobile;
 
     if (mouse) {
-      engine.toggle();
-      showControls();
+      // Single click: just bring the controls up (delay a hair so a double-click can win).
+      if (tapTimer.current) clearTimeout(tapTimer.current);
+      tapTimer.current = setTimeout(toggleControlsVisible, 220);
       return;
     }
 
@@ -354,21 +405,40 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
       lastTap.current = 0;
       const r = stage.getBoundingClientRect();
       const x = (e.clientX - r.left) / r.width;
-      if (x < 0.34) { engine.skip(-10); setSeekFlash({ side: 'left', key: ++flashKey.current }); }
-      else if (x > 0.66) { engine.skip(10); setSeekFlash({ side: 'right', key: ++flashKey.current }); }
-      else engine.toggle();
-      haptic(10);
-      setControlsVisible(true);
+      if (x < 0.34) { engine.skip(-10); setSeekFlash({ side: 'left', key: ++flashKey.current }); haptic(10); }
+      else if (x > 0.66) { engine.skip(10); setSeekFlash({ side: 'right', key: ++flashKey.current }); haptic(10); }
+      showControls();
       return;
     }
     lastTap.current = now;
-    tapTimer.current = setTimeout(() => {
-      setControlsVisible((v) => {
-        if (!v) { showControls(); return true; }
-        if (hideTimer.current) clearTimeout(hideTimer.current);
-        return false;
-      });
-    }, 260);
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(toggleControlsVisible, 260);
+  };
+
+  const onStageDoubleClick = (e: React.MouseEvent) => {
+    if (isMobile || isOnControl(e.target) || state.activeKind === 'embed') return;
+    if (tapTimer.current) clearTimeout(tapTimer.current);
+    toggleFullscreen();
+  };
+
+  // Hover: moving the mouse shows controls; resting on a control keeps them up.
+  const lastMove = useRef(0);
+  const onStageMouseMove = (e: React.MouseEvent) => {
+    if (isMobile) return;
+    const now = Date.now();
+    if (now - lastMove.current < 120) return;
+    lastMove.current = now;
+    if (isOnControl(e.target)) {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+      setControlsVisible(true);
+    } else {
+      showControls();
+    }
+  };
+  const onStageMouseLeave = () => {
+    if (isMobile || !state.playing || scrubbing || sheetOpen) return;
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setControlsVisible(false), 700);
   };
 
   useEffect(() => {
@@ -546,6 +616,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
           className={`${stageClass} overflow-hidden select-none`}
           style={{ touchAction: 'manipulation', WebkitTouchCallout: 'none', WebkitUserSelect: 'none' }}
           onClick={onStageClick}
+          onDoubleClick={onStageDoubleClick}
+          onMouseMove={onStageMouseMove}
+          onMouseLeave={onStageMouseLeave}
           data-no-ptr
         >
           <video
@@ -576,6 +649,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
               </div>
             ))}
           </div>
+
+          {/* Fullscreen chat toast (laptops) */}
+          {chatToast && (
+            <div key={chatToast.id} className="absolute left-4 bottom-28 z-40 max-w-sm pointer-events-none animate-fade-up">
+              <div className="px-3.5 py-2.5 rounded-2xl bg-black/70 backdrop-blur-md border border-white/10 shadow-2xl">
+                <p className="text-[11px] font-semibold text-accent leading-none mb-1">{chatToast.senderName}</p>
+                <p className="text-sm text-white leading-snug line-clamp-3 break-words">{chatToast.text}</p>
+              </div>
+            </div>
+          )}
 
           {/* Double-tap feedback */}
           {seekFlash && (
@@ -736,6 +819,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
             onAddFiles={() => addFilesInput.current?.click()}
             onReact={(t) => { void sendReaction(t); }}
             onShare={() => setShareOpen(true)}
+            onTabChange={(t) => { panelTabRef.current = t; if (t === 'chat') setChatUnread(0); }}
+            chatUnread={chatUnread}
+            chat={!narrow ? (
+              <RoomChat
+                roomId={roomId}
+                currentUser={currentUser}
+                hostId={room?.hostId}
+                onReact={(t) => { void sendReaction(t); }}
+                onIncoming={(m) => {
+                  if (panelTabRef.current !== 'chat') setChatUnread((n) => n + 1);
+                }}
+              />
+            ) : undefined}
           />
         </aside>
       )}

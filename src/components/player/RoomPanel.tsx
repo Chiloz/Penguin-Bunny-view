@@ -14,7 +14,7 @@ const QUICK_COMMENTS = [
   'OMG!! 😱', 'Peak fiction! 🍿', 'Rewind that! ⏪',
 ];
 
-type Tab = 'chat' | 'episodes' | 'people';
+export type Tab = 'chat' | 'episodes' | 'people';
 
 interface RoomPanelProps {
   roomId: string;
@@ -29,12 +29,17 @@ interface RoomPanelProps {
   onShare: () => void;
   /** Controls the tab from outside (the player's member badge opens "people"). */
   forcedTab?: Tab | null;
+  /** Live room chat (laptops). When given, the first tab becomes "Chat" instead of "React". */
+  chat?: React.ReactNode;
+  chatUnread?: number;
+  onTabChange?: (tab: Tab) => void;
 }
 
 export const RoomPanel: React.FC<RoomPanelProps> = ({
-  roomId, room, members, currentUserId, episodes, activeEpisode, onSelectEpisode, onAddFiles, onReact, onShare, forcedTab,
+  roomId, room, members, currentUserId, episodes, activeEpisode, onSelectEpisode, onAddFiles, onReact, onShare, forcedTab, chat, chatUnread, onTabChange,
 }) => {
-  const [tab, setTab] = useState<Tab>('chat');
+  const [tab, setTabState] = useState<Tab>('chat');
+  const setTab = (t: Tab) => { setTabState(t); onTabChange?.(t); };
   const [copied, setCopied] = useState(false);
   const current: Tab = forcedTab || tab;
 
@@ -58,7 +63,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
   };
 
   const tabs: Array<{ id: Tab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'chat', label: 'React', icon: <MessageSquare className="w-4 h-4" /> },
+    { id: 'chat', label: chat ? 'Chat' : 'React', icon: <MessageSquare className="w-4 h-4" />, badge: chat && chatUnread ? chatUnread : undefined },
     { id: 'episodes', label: 'Episodes', icon: <ListVideo className="w-4 h-4" />, badge: episodes.length > 1 ? episodes.length : undefined },
     { id: 'people', label: 'Watching', icon: <Users className="w-4 h-4" />, badge: members.length },
   ];
@@ -77,14 +82,16 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
             {t.icon}
             <span>{t.label}</span>
             {t.badge !== undefined && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-accent-soft text-accent text-[10px] font-bold flex items-center justify-center">{t.badge}</span>
+              <span className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center ${t.id === 'chat' ? 'bg-accent-strong text-white' : 'bg-accent-soft text-accent'}`}>{t.badge}</span>
             )}
           </button>
         ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-3 min-h-0">
-        {current === 'chat' && (
+      {chat && current === 'chat' && <div className="flex-1 min-h-0 mt-1">{chat}</div>}
+
+      <div className={`flex-1 overflow-y-auto overscroll-contain px-3 py-3 space-y-3 min-h-0 ${chat && current === 'chat' ? 'hidden' : ''}`}>
+        {!chat && current === 'chat' && (
           <>
             <div className="grid grid-cols-6 gap-2">
               {REACTION_EMOJIS.map((e) => (
@@ -137,7 +144,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
                             : 'bg-white/[0.03] border-white/5 hover:bg-white/8'
                         }`}
                       >
-                        <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold ${ep.index === activeEpisode ? 'bg-sky-400 text-slate-900' : 'bg-white/10 text-slate-300'}`}>
+                        <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[11px] font-bold ${ep.index === activeEpisode ? 'bg-accent text-black' : 'bg-white/10 text-slate-300'}`}>
                           {ep.index + 1}
                         </span>
                         <span className="min-w-0 flex-1">
