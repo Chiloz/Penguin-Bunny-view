@@ -84,12 +84,12 @@ export const Seekbar: React.FC<SeekbarProps> = ({ engine, onScrubChange }) => {
         onPointerUp={(e) => finish(e, true)}
         onPointerCancel={(e) => finish(e, false)}
         onKeyDown={onKeyDown}
-        className="relative flex-1 h-11 flex items-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 rounded-full"
+        className="relative flex-1 h-11 flex items-center cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-full"
         style={{ touchAction: 'none' }}
       >
         <div className={`relative w-full rounded-full bg-white/25 transition-all duration-150 ${active ? 'h-2' : 'h-1'}`}>
           <div className="absolute inset-y-0 left-0 rounded-full bg-white/30" style={{ width: `${bufPct}%` }} />
-          <div className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-sky-400 to-indigo-400" style={{ width: `${pct}%` }} />
+          <div className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${pct}%` }} />
           <div
             className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-white shadow-lg transition-all duration-150 ${active ? 'w-5 h-5' : 'w-3.5 h-3.5'}`}
             style={{ left: `${pct}%` }}

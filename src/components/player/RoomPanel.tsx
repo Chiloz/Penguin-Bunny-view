@@ -77,7 +77,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
             {t.icon}
             <span>{t.label}</span>
             {t.badge !== undefined && (
-              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-sky-500/25 text-sky-200 text-[10px] font-bold flex items-center justify-center">{t.badge}</span>
+              <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-accent-soft text-accent text-[10px] font-bold flex items-center justify-center">{t.badge}</span>
             )}
           </button>
         ))}
@@ -133,7 +133,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
                         onClick={() => onSelectEpisode(ep.index)}
                         className={`w-full text-left px-3.5 py-3 rounded-2xl border flex items-center gap-3 active:scale-[0.99] transition-all ${
                           ep.index === activeEpisode
-                            ? 'bg-sky-500/15 border-sky-400/40'
+                            ? 'bg-accent-soft border-accent/40'
                             : 'bg-white/[0.03] border-white/5 hover:bg-white/8'
                         }`}
                       >
@@ -144,7 +144,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
                           <span className="block text-sm font-semibold text-white truncate">{ep.title}</span>
                           {ep.subtitle && <span className="block text-[11px] text-slate-400 truncate">{ep.subtitle}</span>}
                         </span>
-                        {ep.index === activeEpisode && <span className="text-[10px] font-mono uppercase text-sky-300">Now</span>}
+                        {ep.index === activeEpisode && <span className="text-[10px] font-semibold uppercase tracking-wider text-accent">Now</span>}
                       </button>
                     </li>
                   ))}
@@ -183,7 +183,7 @@ export const RoomPanel: React.FC<RoomPanelProps> = ({
               ))}
             </ul>
             <div className="grid grid-cols-2 gap-2 pt-1">
-              <button onClick={onShare} className="h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white text-sm font-bold flex items-center justify-center gap-2 active:scale-95 transition-all">
+              <button onClick={onShare} className="btn btn-primary btn-lg w-full flex items-center justify-center gap-2 active:scale-95 transition-all">
                 <Share2 className="w-4 h-4" /> Invite
               </button>
               <button onClick={copyLink} className="h-12 rounded-2xl bg-white/8 border border-white/15 text-white text-sm font-semibold flex items-center justify-center gap-2 active:scale-95 transition-all">

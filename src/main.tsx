@@ -1,6 +1,9 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/inter-tight';
+import '@fontsource/jetbrains-mono/500.css';
 import './index.css';
 
 // Global PWA prompt tracking for Chromium, Edge (Linux/Windows/macOS), and Android

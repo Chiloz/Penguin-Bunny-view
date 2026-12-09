@@ -8,41 +8,18 @@ interface LiquidGlassCardProps {
   id?: string;
 }
 
-export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({
-  children,
-  className = '',
-  intensity = 'glass',
-  onClick,
-  id
-}) => {
-  const getIntensityClass = () => {
-    switch (intensity) {
-      case 'light':
-        return 'bg-white/10 backdrop-blur-xl border border-white/20 shadow-xl';
-      case 'dark':
-        return 'bg-slate-900/40 backdrop-blur-2xl border border-white/5 shadow-2xl';
-      case 'glass':
-      default:
-        return 'liquid-glass';
-    }
-  };
-
-  return (
-    <div
-      id={id}
-      onClick={onClick}
-      className={`relative overflow-hidden transition-all duration-300 ${getIntensityClass()} ${
-        onClick ? 'cursor-pointer hover:scale-[1.01] active:scale-[0.99]' : ''
-      } ${className}`}
-      style={{ borderRadius: '24px' }} // Apple-like super rounded corners
-    >
-      {/* Glare effect inside border */}
-      <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/5 to-white/10 pointer-events-none" />
-      
-      {/* Content wrapper */}
-      <div className="relative z-10 p-6">
-        {children}
-      </div>
-    </div>
-  );
-};
+/**
+ * Legacy card wrapper used by the older screens. Kept API-compatible, but it now renders the calm
+ * solid "surface" style from the design system instead of glare + blur glass.
+ */
+export const LiquidGlassCard: React.FC<LiquidGlassCardProps> = ({ children, className = '', onClick, id }) => (
+  <div
+    id={id}
+    onClick={onClick}
+    className={`relative rounded-[20px] bg-surface-1 border border-line ${
+      onClick ? 'cursor-pointer transition-colors hover:bg-surface-2 active:scale-[0.995]' : ''
+    } ${className}`}
+  >
+    <div className="relative p-4 sm:p-6">{children}</div>
+  </div>
+);

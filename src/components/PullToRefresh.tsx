@@ -20,7 +20,9 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({ children, onRefres
     const handleTouchStart = (e: TouchEvent) => {
       // Never hijack drags that start on the player, a slider or any scrollable panel.
       const t = e.target as HTMLElement | null;
-      if (disabled || t?.closest?.('[data-no-ptr], input[type="range"], video, [role="slider"]')) {
+      // Also never while a sheet / modal is open (they lock body scroll and scroll internally).
+      const modalOpen = document.body.style.overflow === 'hidden';
+      if (disabled || modalOpen || t?.closest?.('[data-no-ptr], [role="dialog"], [role="alertdialog"], input[type="range"], video, [role="slider"]')) {
         startYRef.current = null;
         isDraggingRef.current = false;
         return;
