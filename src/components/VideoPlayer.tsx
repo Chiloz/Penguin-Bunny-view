@@ -12,7 +12,7 @@ import { SourceSetup, VIDEO_ACCEPT } from './player/SourceSetup';
 import { formatSeconds, naturalCompare } from './player/format';
 import { useMediaEngine } from '../player/useMediaEngine';
 import { useRoomSync } from '../player/useRoomSync';
-import { driveEmbedUrl, getGoogleDriveId } from '../player/sources';
+import { driveEmbedUrl, getGoogleDriveId, prefetchSource } from '../player/sources';
 import {
   WakeLockManager,
   bindMediaSession,
@@ -30,6 +30,7 @@ import {
   updateMediaSessionPosition,
 } from '../player/device';
 import { getLocalVideo, storeLocalVideo } from '../utils/localVideoStorage';
+import { saveProgress } from '../utils/watchHistory';
 
 // Kept for any older import sites.
 export { formatSeconds } from './player/format';
@@ -86,6 +87,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   const [friends, setFriends] = useState<UserProfile[]>([]);
   const [seriesEpisodes, setSeriesEpisodes] = useState<Array<{ title: string; streamUrl: string; number: number }>>([]);
   const [seriesTitle, setSeriesTitle] = useState('');
+  const [mediaItem, setMediaItem] = useState<MediaItem | null>(null);
 
   const fullscreenLike = nativeFullscreen || pseudoFullscreen || landscapePhone;
 
@@ -110,10 +112,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   // -------------------------------------------------------------------------
   // Loading sources
   // -------------------------------------------------------------------------
-  const startCloud = useCallback((url: string, autoplay: boolean) => {
+  const startCloud = useCallback((url: string, autoplay: boolean, kickoff = false, startAt = 0) => {
     loadedCloudUrl.current = url;
     setMode('cloud');
-    void engine.load(url, { autoplay });
+    void engine.load(url, { autoplay: autoplay || kickoff, kickoff, startAt });
   }, [engine]);
 
   const loadLocalEpisode = useCallback((files: File[], index: number, opts: { announce: boolean; autoplay: boolean }) => {
@@ -152,15 +154,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
     const merged = [...playlistRef.current, ...files].sort((a, b) => naturalCompare(a.name, b.name));
     playlistRef.current = merged;
     setPlaylist(merged);
-    if (mode !== 'local') loadLocalEpisode(merged, 0, { announce: isHost, autoplay: true });
+    if (mode !== 'local') loadLocalEpisode(merged, Math.max(0, merged.indexOf(files[0])), { announce: isHost, autoplay: true });
   }, [mode, isHost, loadLocalEpisode]);
+
+  // Resolve the stream's real files while the person is still on the join screen.
+  useEffect(() => { prefetchSource(room?.streamUrl); }, [room?.streamUrl]);
 
   // Host who just created a cloud room is already mid-tap: start straight away. Everyone else chooses.
   useEffect(() => {
     if (!room || autoStartedRef.current || mode !== 'none') return;
     if (hasCloud && isHost) {
       autoStartedRef.current = true;
-      startCloud(room.streamUrl!, false);
+      // The host just pressed Play on a title: start it (and the room) right away.
+      startCloud(room.streamUrl!, true, !room.isPlaying, room.currentTime || 0);
     } else if (isLocalRoom) {
       autoStartedRef.current = true;
       const name = room.streamUrl!.replace('local://', '');
@@ -199,7 +205,8 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
     getDoc(doc(db, 'media_items', room.mediaId))
       .then((snap) => {
         if (cancelled || !snap.exists()) return;
-        const item = snap.data() as MediaItem;
+        const item = { id: snap.id, ...(snap.data() as MediaItem) };
+        setMediaItem(item);
         const season = item.seasons?.find((s) => s.seasonNumber === room.seasonNumber) || item.seasons?.[0];
         setSeriesTitle(item.title);
         setSeriesEpisodes(
@@ -271,6 +278,33 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
 
   // Auto-advance when an episode ends.
   useEffect(() => engine.onEnded(() => { if (flow.current.canNext) goNext(); }), [engine, goNext]);
+
+  // -------------------------------------------------------------------------
+  // "Continue watching": remember where this person is (cloud titles from the library only)
+  // -------------------------------------------------------------------------
+  useEffect(() => {
+    if (mode !== 'cloud' || !room?.mediaId || !room.streamUrl) return;
+    const mediaId = room.mediaId;
+    const epNumber = seriesEpisodes.find((e) => e.streamUrl === room.streamUrl)?.number ?? room.episodeNumber;
+    const snapshot = () => {
+      const t = engine.getTime();
+      if (!t.duration) return;
+      saveProgress({
+        mediaId,
+        title: mediaItem?.title || seriesTitle || room.videoName,
+        label: room.currentEpisodeName || room.videoName,
+        streamUrl: room.streamUrl!,
+        seasonNumber: room.seasonNumber,
+        episodeNumber: epNumber,
+        position: t.currentTime,
+        duration: t.duration,
+      });
+    };
+    const iv = setInterval(() => { if (!engine.isPaused()) snapshot(); }, 5000);
+    const onHide = () => { if (document.visibilityState === 'hidden') snapshot(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => { clearInterval(iv); document.removeEventListener('visibilitychange', onHide); snapshot(); };
+  }, [mode, engine, room?.mediaId, room?.streamUrl, room?.seasonNumber, room?.episodeNumber, room?.currentEpisodeName, room?.videoName, seriesEpisodes, mediaItem?.title, seriesTitle]);
 
   // -------------------------------------------------------------------------
   // Controls visibility
@@ -472,7 +506,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
         <div className="max-w-sm space-y-4">
           <WifiOff className="w-10 h-10 mx-auto text-rose-300" />
           <p className="text-white font-semibold">{roomError}</p>
-          <button onClick={onLeave} className="h-12 px-6 rounded-2xl bg-white/10 border border-white/15 text-white font-bold active:scale-95 transition-all">
+          <button onClick={onLeave} className="btn btn-secondary btn-lg">
             Back to home
           </button>
         </div>
@@ -484,10 +518,11 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
     return (
       <SourceSetup
         room={room}
+        mediaItem={mediaItem}
         loading={loading}
         expectedLocalName={isLocalRoom ? room!.streamUrl!.replace('local://', '') : undefined}
         onPickFiles={(files) => startLocal(files, isHost)}
-        onStreamCloud={() => room?.streamUrl && startCloud(room.streamUrl, !!room.isPlaying)}
+        onStreamCloud={() => room?.streamUrl && startCloud(room.streamUrl, true, !room.isPlaying, room.currentTime || 0)}
         onLeave={onLeave}
       />
     );
@@ -504,7 +539,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
     : 'relative w-full aspect-video lg:aspect-auto lg:h-full bg-black';
 
   return (
-    <div className="fixed inset-0 z-30 bg-[#05070e] flex flex-col lg:flex-row" style={{ height: '100dvh' }}>
+    <div className="fixed inset-0 z-30 bg-ink flex flex-col lg:flex-row" style={{ height: '100dvh' }}>
       <div className={`${fullscreenLike ? '' : 'bg-black pt-[env(safe-area-inset-top)] lg:pt-0 lg:flex-1 lg:min-w-0 shrink-0'}`}>
         <div
           ref={stageRef}
@@ -575,33 +610,39 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
           {/* Tap to start (phones block autoplay until a real tap) */}
           {state.needsGesture && !errorShown && !embedActive && (
             <button
-              onClick={(e) => { e.stopPropagation(); haptic(14); void engine.play('remote').then(resync); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                haptic(14);
+                // Room already playing: join it. Room paused: this tap is the one that starts it for everyone.
+                if (room?.isPlaying) void engine.play('remote').then(resync);
+                else void engine.play('user');
+              }}
               className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-3 bg-black/55 backdrop-blur-[2px] animate-in fade-in duration-150"
             >
-              <span className="w-20 h-20 rounded-full bg-gradient-to-tr from-sky-400 to-indigo-500 flex items-center justify-center shadow-2xl shadow-sky-500/40 active:scale-90 transition-transform">
-                <Play className="w-9 h-9 text-white fill-current ml-1" />
+              <span className="w-20 h-20 rounded-full bg-white flex items-center justify-center shadow-2xl active:scale-90 transition-transform">
+                <Play className="w-9 h-9 text-black fill-current ml-1" />
               </span>
-              <span className="text-white font-bold text-sm">Tap to join the movie</span>
+              <span className="text-white font-semibold text-sm">{room?.isPlaying ? 'Tap to join the movie' : 'Tap to play'}</span>
             </button>
           )}
 
           {/* Errors with real recovery options */}
           {errorShown && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-              <div className="w-full max-w-sm space-y-3 text-center">
-                <AlertTriangle className="w-9 h-9 mx-auto text-amber-400" />
-                <p className="text-white font-bold text-base leading-snug">{state.error!.message}</p>
+            <div className="absolute inset-0 z-40 flex p-3 sm:p-4 bg-black/85 backdrop-blur-sm overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+              <div className="m-auto w-full max-w-sm space-y-2.5 sm:space-y-3 text-center">
+                <AlertTriangle className={`mx-auto text-amber-400 ${narrow && !fullscreenLike ? 'w-6 h-6' : 'w-9 h-9'}`} />
+                <p className="text-white font-semibold text-[15px] sm:text-base leading-snug">{state.error!.message}</p>
                 {state.error!.hint && <p className="text-slate-300 text-xs leading-relaxed">{state.error!.hint}</p>}
                 <div className="grid gap-2 pt-1">
-                  <button onClick={() => engine.retry()} className="h-12 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-500 text-white font-bold text-sm flex items-center justify-center gap-2 active:scale-95">
+                  <button onClick={() => engine.retry()} className="btn btn-primary btn-lg w-full">
                     <RefreshCw className="w-4 h-4" /> Retry from {resumeLabel}
                   </button>
                   {state.candidates.length > 1 && (
-                    <button onClick={() => engine.tryNextSource()} className="h-12 rounded-2xl bg-white/10 border border-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-95">
+                    <button onClick={() => engine.tryNextSource()} className="btn btn-secondary btn-lg w-full">
                       <RotateCcw className="w-4 h-4" /> Try another source
                     </button>
                   )}
-                  <button onClick={() => addFilesInput.current?.click()} className="h-12 rounded-2xl bg-white/10 border border-white/15 text-white font-semibold text-sm flex items-center justify-center gap-2 active:scale-95">
+                  <button onClick={() => addFilesInput.current?.click()} className="btn btn-secondary btn-lg w-full">
                     <HardDrive className="w-4 h-4" /> Play a file from this device
                   </button>
                   {driveId && (
@@ -663,9 +704,9 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
 
       {/* Side / lower panel (hidden in fullscreen & landscape phones) */}
       {!fullscreenLike && (
-        <aside className="flex-1 min-h-0 lg:flex-none lg:w-[380px] border-t lg:border-t-0 lg:border-l border-white/10 bg-[#0a0f1c]/90 flex flex-col pb-[env(safe-area-inset-bottom)]">
+        <aside className="flex-1 min-h-0 lg:flex-none lg:w-[380px] border-t lg:border-t-0 lg:border-l border-white/[0.06] bg-surface-1 flex flex-col pb-[env(safe-area-inset-bottom)]">
           <div className="px-4 pt-3 pb-1">
-            <h1 className="text-base font-extrabold text-white font-display leading-snug line-clamp-2">{title}</h1>
+            <h1 className="text-[17px] font-bold text-white font-display tracking-tight leading-snug line-clamp-2">{title}</h1>
             <p className="text-[11px] text-slate-400 mt-0.5">
               {members.length || 1} watching · {mode === 'local' ? 'playing from this device' : 'streaming'}
               {isMobile && mode === 'local' ? ' · 0 MB data' : ''}
@@ -742,7 +783,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
             </li>
           ))}
         </ul>
-        <button onClick={() => { setPeopleOpen(false); setShareOpen(true); }} className="w-full h-12 rounded-2xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white text-sm font-bold active:scale-95">Invite friends</button>
+        <button onClick={() => { setPeopleOpen(false); setShareOpen(true); }} className="btn btn-primary btn-lg w-full">Invite friends</button>
       </BottomSheet>
 
       <ShareInviteModal

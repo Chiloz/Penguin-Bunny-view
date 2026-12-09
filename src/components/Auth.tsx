@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
-import { 
-  createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword, 
-  signInWithPopup, 
-  GoogleAuthProvider 
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  sendPasswordResetEmail,
+  GoogleAuthProvider,
 } from 'firebase/auth';
 import { setDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
-import { LiquidGlassCard } from './LiquidGlassCard';
-import { Mail, Lock, User, Film, Eye } from 'lucide-react';
-import { PWAInstallButton } from './PWAInstallButton';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
+import { BrandMark } from './shell/BrandMark';
 
 interface AuthProps {
   onAuthSuccess: (uid: string) => void;
@@ -23,6 +23,20 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
   const [password, setPassword] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>('');
+  const [notice, setNotice] = useState<string>('');
+  const [showPassword, setShowPassword] = useState<boolean>(false);
+
+  const handleReset = async () => {
+    setError('');
+    setNotice('');
+    if (!email.trim()) { setError('Type your email above first, then tap "Forgot password?" again.'); return; }
+    try {
+      await sendPasswordResetEmail(auth, email.trim());
+      setNotice(`We sent a reset link to ${email.trim()}. Check your inbox (and spam).`);
+    } catch (err: any) {
+      setError(err?.code === 'auth/invalid-email' ? 'That email address looks wrong.' : 'Could not send a reset email. Try again in a moment.');
+    }
+  };
 
   const generateFriendCode = (): string => {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -86,7 +100,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
       } else if (err.code === 'auth/invalid-credential') {
         setError('Invalid credentials or account does not exist yet. If you haven\'t created an account, click "Create Account" below!');
       } else if (err.code === 'auth/unauthorized-domain') {
-        setError('Domain not authorized in Firebase! Please add "penguin-view.netlify.app" to Firebase Console > Authentication > Settings > Authorized domains.');
+        setError(`Domain not authorized in Firebase! Please add "${window.location.hostname}" to Firebase Console > Authentication > Settings > Authorized domains.`);
       } else if (err.code === 'auth/operation-not-allowed') {
         setError('auth/operation-not-allowed');
       } else {
@@ -138,166 +152,129 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
     }
   };
 
+  const providerDisabled = !!error && error.includes('operation-not-allowed');
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-[85vh] p-4 font-sans relative">
-      {/* Top Header Controls */}
-      <div className="absolute top-4 right-4 z-20">
-        <PWAInstallButton />
+    <div className="relative min-h-[100dvh] bg-ink flex flex-col overflow-hidden">
+      {/* Cinematic backdrop: soft light leaks + film grain, no stock imagery */}
+      <div aria-hidden className="absolute inset-0">
+        <div className="absolute -top-1/3 left-1/2 -translate-x-1/2 w-[140vw] h-[90vh] rounded-[50%] bg-[radial-gradient(closest-side,rgba(90,169,255,0.22),transparent)]" />
+        <div className="absolute bottom-[-30%] right-[-20%] w-[80vw] h-[70vh] rounded-[50%] bg-[radial-gradient(closest-side,rgba(251,191,36,0.08),transparent)]" />
+        <div className="absolute inset-0 opacity-[0.05] mix-blend-overlay" style={{ backgroundImage: 'radial-gradient(#fff 1px, transparent 1px)', backgroundSize: '3px 3px' }} />
       </div>
 
-      {/* Dynamic Background Gradients */}
-      <div className="absolute top-1/4 left-1/4 w-80 h-80 bg-blue-500/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-purple-500/10 rounded-full blur-[120px] pointer-events-none" />
+      <header className="relative px-6 sm:px-10 pt-[max(env(safe-area-inset-top),20px)] h-16 sm:h-20 flex items-center box-content">
+        <BrandMark size={34} withWordmark />
+      </header>
 
-      {/* Floating Logo App Title */}
-      <div className="flex flex-col items-center mb-8 z-10 text-center animate-fade-in">
-        <div className="w-20 h-20 rounded-[28%] bg-gradient-to-tr from-sky-400 via-indigo-500 to-purple-600 p-[2px] shadow-2xl mb-4 hover:scale-105 transition-transform duration-300">
-          <div className="w-full h-full rounded-[26%] bg-[#0e1424]/90 flex items-center justify-center backdrop-blur-md">
-            <span className="text-4xl animate-bounce">🐧</span>
-          </div>
-        </div>
-        <h1 className="text-4xl font-extrabold font-display tracking-tight bg-gradient-to-r from-sky-300 via-indigo-200 to-purple-300 bg-clip-text text-transparent">
-          Penguin View
-        </h1>
-        <p className="text-slate-400 text-sm mt-2 max-w-sm font-light">
-          Real-Time Video Syncing across the globe with gorgeous liquid glass aesthetics.
-        </p>
-      </div>
-
-      <LiquidGlassCard id="auth-card" className="w-full max-w-md" intensity="glass">
-        <h2 className="text-2xl font-semibold text-white mb-6 font-display flex items-center gap-2">
-          <Film className="w-5 h-5 text-sky-400" />
-          {isRegistering ? 'Create Account' : 'Welcome Back'}
-        </h2>
-
-        {error && (error.includes('operation-not-allowed') || error.includes('auth/operation-not-allowed')) ? (
-          <div className="p-3.5 mb-5 text-sm bg-indigo-950/60 border border-indigo-500/40 rounded-xl text-indigo-200 animate-fade-in">
-            <p className="font-semibold mb-1 flex items-center gap-1.5 text-indigo-300">
-              <Film className="w-4 h-4 text-sky-400" />
-              Firebase Auth provider is disabled
+      <main className="relative flex-1 flex items-center justify-center px-5 pb-[max(env(safe-area-inset-bottom),24px)]">
+        <div className="w-full max-w-[1100px] grid lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-20 items-center">
+          <div className="hidden lg:block">
+            <h1 className="font-display text-6xl font-extrabold tracking-[-0.035em] leading-[0.95] text-white text-balance">
+              Movie night,<br />in perfect sync.
+            </h1>
+            <p className="mt-6 text-lg text-muted max-w-md leading-relaxed">
+              Stream from the library or play your own files. Press play and everyone in the room is on the same frame, wherever they are.
             </p>
-            <p className="text-[11px] text-indigo-300/80 mb-3 leading-relaxed">
-              This is because <strong>Email/Password</strong> sign-in isn't turned on in your Firebase settings yet. Don't worry! You can bypass this instantly and test-drive the complete sync engine right now:
-            </p>
-            <button
-              type="button"
-              onClick={() => onDemoLogin(name || 'Penguin Watcher')}
-              className="w-full py-2 bg-gradient-to-r from-sky-400 to-indigo-500 hover:from-sky-500 hover:to-indigo-600 text-white font-semibold rounded-lg text-xs shadow-md active:scale-[0.98] transition-all cursor-pointer"
-            >
-              Instant Demo / Guest Access &rarr;
-            </button>
+            <ul className="mt-8 space-y-3 text-slate-300">
+              {['Movies, series and anime in one place', 'Watch parties with live reactions', 'Works great on phones, installs like an app'].map((t) => (
+                <li key={t} className="flex items-center gap-3"><span className="w-1.5 h-1.5 rounded-full bg-accent" />{t}</li>
+              ))}
+            </ul>
           </div>
-        ) : error && (
-          <div className="p-3 mb-5 text-sm text-rose-300 bg-rose-950/40 border border-rose-500/30 rounded-xl">
-            {error}
-          </div>
-        )}
 
-        <form onSubmit={handleAuth} className="space-y-4">
-          {isRegistering && (
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5 ml-1">Name</label>
-              <div className="relative">
-                <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-                <input
-                  type="text"
-                  placeholder="Your Name"
-                  className="w-full pl-10 pr-4 py-3 text-slate-100 liquid-glass-input"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
+          <div className="w-full max-w-[420px] mx-auto lg:mx-0 lg:justify-self-end">
+            <div className="lg:hidden text-center mb-8">
+              <h1 className="font-display text-[34px] font-extrabold tracking-tight leading-[1.02] text-white">Movie night,<br />in perfect sync.</h1>
+              <p className="mt-3 text-muted text-[15px]">Watch together from anywhere.</p>
+            </div>
+
+            <div className="rounded-2xl bg-surface-1/90 backdrop-blur-xl border border-line p-6 sm:p-8 shadow-[0_40px_100px_-30px_rgba(0,0,0,0.9)]">
+              <h2 className="font-display text-2xl font-bold text-white">{isRegistering ? 'Create your account' : 'Sign in'}</h2>
+              <p className="text-sm text-muted mt-1">{isRegistering ? 'It takes ten seconds.' : 'Welcome back.'}</p>
+
+              {providerDisabled ? (
+                <div className="mt-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/25 text-sm">
+                  <p className="font-semibold text-amber-200">Email sign-in is turned off for this project</p>
+                  <p className="text-amber-100/70 text-xs mt-1 leading-relaxed">Enable Email/Password in Firebase Console → Authentication → Sign-in method. Meanwhile you can look around as a guest.</p>
+                  <button type="button" onClick={() => onDemoLogin(name || 'Guest')} className="btn btn-secondary btn-sm mt-3">Continue as guest</button>
+                </div>
+              ) : error ? (
+                <div role="alert" className="mt-5 p-3 rounded-xl bg-rose-500/10 border border-rose-500/25 text-sm text-rose-200">{error}</div>
+              ) : notice ? (
+                <div role="status" className="mt-5 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-sm text-emerald-200">{notice}</div>
+              ) : null}
+
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={loading}
+                className="btn btn-primary btn-lg w-full mt-6"
+              >
+                <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden>
+                  <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.1 9 5 12 5z" />
+                  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z" />
+                  <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.3 0 15s.7 5.3 1.9 7.7l3.7-2.9z" />
+                  <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.1-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z" />
+                </svg>
+                Continue with Google
+              </button>
+
+              <div className="flex items-center gap-3 my-6">
+                <span className="h-px flex-1 bg-line" />
+                <span className="text-xs text-faint">or with email</span>
+                <span className="h-px flex-1 bg-line" />
               </div>
+
+              <form onSubmit={handleAuth} className="space-y-3.5" noValidate>
+                {isRegistering && (
+                  <div>
+                    <label htmlFor="auth-name" className="block text-sm font-medium text-slate-300 mb-1.5">Name</label>
+                    <input id="auth-name" type="text" autoComplete="name" className="field" placeholder="What should friends call you?" value={name} onChange={(e) => setName(e.target.value)} maxLength={100} />
+                  </div>
+                )}
+                <div>
+                  <label htmlFor="auth-email" className="block text-sm font-medium text-slate-300 mb-1.5">Email</label>
+                  <input id="auth-email" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" className="field" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label htmlFor="auth-password" className="block text-sm font-medium text-slate-300">Password</label>
+                    {!isRegistering && (
+                      <button type="button" onClick={handleReset} className="text-xs font-medium text-accent hover:underline">Forgot password?</button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={isRegistering ? 'new-password' : 'current-password'}
+                      className="field pr-12"
+                      placeholder={isRegistering ? 'At least 6 characters' : '••••••••'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                    />
+                    <button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? 'Hide password' : 'Show password'} className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 flex items-center justify-center text-faint hover:text-white">
+                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
+                </div>
+                <button type="submit" disabled={loading} className="btn btn-accent btn-lg w-full !mt-5">
+                  {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {isRegistering ? 'Create account' : 'Sign in'}
+                </button>
+              </form>
+
+              <p className="mt-6 text-center text-sm text-muted">
+                {isRegistering ? 'Already have an account?' : 'New to Penguin View?'}{' '}
+                <button type="button" onClick={() => { setIsRegistering(!isRegistering); setError(''); setNotice(''); }} className="font-semibold text-white hover:underline">
+                  {isRegistering ? 'Sign in' : 'Create an account'}
+                </button>
+              </p>
             </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5 ml-1">Email Address</label>
-            <div className="relative">
-              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="email"
-                placeholder="you@example.com"
-                className="w-full pl-10 pr-4 py-3 text-slate-100 liquid-glass-input"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-300 mb-1.5 ml-1">Password</label>
-            <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                type="password"
-                placeholder="••••••••"
-                className="w-full pl-10 pr-4 py-3 text-slate-100 liquid-glass-input"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 mt-4 text-white font-medium shadow-lg hover:shadow-sky-500/10 active:scale-[0.98] transition-all duration-200 cursor-pointer text-center flex items-center justify-center"
-            style={{
-              background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.3) 0%, rgba(99, 102, 241, 0.3) 100%)',
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              borderRadius: '14px',
-              backdropFilter: 'blur(10px)'
-            }}
-          >
-            {loading ? (
-              <div className="w-5 h-5 border-2 border-slate-300 border-t-transparent rounded-full animate-spin" />
-            ) : isRegistering ? (
-              'Join the Penguin Family'
-            ) : (
-              'Sign In'
-            )}
-          </button>
-        </form>
-
-        <div className="relative my-4">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-white/10" />
-          </div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-[#0e1424] px-2 text-slate-400 font-mono text-[10px]">Or continue with</span>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleSignIn}
-          disabled={loading}
-          className="w-full py-2.5 px-4 bg-white/10 hover:bg-white/15 border border-white/15 rounded-xl text-xs font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
-        >
-          <svg className="w-4 h-4" viewBox="0 0 24 24">
-            <path fill="#EA4335" d="M12 5c1.6 0 3 .6 4.1 1.6l3.1-3.1C17.3 1.7 14.8 1 12 1 7.5 1 3.7 3.6 1.9 7.3l3.7 2.9C6.5 7.1 9 5 12 5z" />
-            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.7-.2-2.3H12v4.6h6.5c-.3 1.5-1.1 2.8-2.4 3.7l3.7 2.9c2.2-2 3.7-5 3.7-8.9z" />
-            <path fill="#FBBC05" d="M5.6 14.8c-.2-.7-.4-1.5-.4-2.3s.2-1.6.4-2.3L1.9 7.3C.7 9.7 0 12.3 0 15s.7 5.3 1.9 7.7l3.7-2.9z" />
-            <path fill="#34A853" d="M12 23c3.2 0 6-1.1 8-3l-3.7-2.9c-1.1.7-2.5 1.2-4.3 1.2-3 0-5.5-2.1-6.4-5.2L1.9 16C3.7 19.7 7.5 23 12 23z" />
-          </svg>
-          Sign in with Google
-        </button>
-
-        <p className="mt-6 text-center text-xs text-slate-400">
-          {isRegistering ? 'Already have an account?' : "Don't have an account yet?"}{' '}
-          <button
-            onClick={() => setIsRegistering(!isRegistering)}
-            className="text-sky-300 font-medium hover:underline transition-all cursor-pointer"
-          >
-            {isRegistering ? 'Sign In' : 'Create Account'}
-          </button>
-        </p>
-      </LiquidGlassCard>
-
-      <div className="mt-8 text-center text-[10px] text-slate-500 font-mono flex items-center gap-1.5 opacity-60">
-        <Film className="w-3 h-3 text-sky-400" />
-        SECURE CLOUD ENGINE COUPLING ACTIVE
-      </div>
+      </main>
     </div>
   );
 };

@@ -20,6 +20,25 @@ service cloud.firestore {
       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function myRole() {
+      let path = /databases/$(database)/documents/users/$(request.auth.uid);
+      return exists(path) ? get(path).data.get('role', 'viewer') : 'viewer';
+    }
+
+    function isMasterAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('email', '') == 'josaphatkychiloz@gmail.com' || myRole() == 'master_admin'
+      );
+    }
+
+    function isUploader() {
+      return isMasterAdmin() || (isSignedIn() && myRole() == 'uploader');
+    }
+
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
     // User Profile Rules
     match /users/{userId} {
       allow read: if isSignedIn();
@@ -28,11 +47,23 @@ service cloud.firestore {
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.name is string && request.resource.data.name.size() <= 100
         && request.resource.data.email is string && request.resource.data.email.size() <= 200
-        && request.resource.data.friendCode is string && request.resource.data.friendCode.size() <= 10;
-      allow update: if isOwner(userId)
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.name is string && request.resource.data.name.size() <= 100
-        && request.resource.data.friendCode == resource.data.friendCode;
+        && request.resource.data.friendCode is string && request.resource.data.friendCode.size() <= 10
+        // Nobody can sign up as an admin / uploader.
+        && request.resource.data.get('role', 'viewer') == 'viewer';
+      allow update: if
+        // 1. Owner edits their own profile, but can never promote themselves.
+        (isOwner(userId)
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.name is string && request.resource.data.name.size() <= 100
+          && request.resource.data.friendCode == resource.data.friendCode
+          && (!changedKeys().hasAny(['role']) || isMasterAdmin()))
+        // 2. Master admin grants / revokes roles (Admin Requests drawer).
+        || (isMasterAdmin() && changedKeys().hasOnly(['role']))
+        // 3. Adding a friend writes YOU into THEIR friends list: only that, only you, nothing removed.
+        || (isSignedIn()
+          && changedKeys().hasOnly(['friends'])
+          && request.resource.data.friends.toSet().difference(resource.data.get('friends', []).toSet()) == [request.auth.uid].toSet()
+          && resource.data.get('friends', []).toSet().difference(request.resource.data.friends.toSet()).size() == 0);
     }
 
     // Watchlist Rules
@@ -99,8 +130,14 @@ service cloud.firestore {
     // Media Items Catalog Rules (Movies, Series, Anime)
     match /media_items/{itemId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
-      allow delete: if isSignedIn();
+      // Only uploaders add titles, credited to themselves (the master admin may seed 'system' titles).
+      allow create: if isUploader()
+        && request.resource.data.title is string && request.resource.data.title.size() <= 300
+        && (request.resource.data.uploadedByUid == request.auth.uid
+            || (request.resource.data.uploadedByUid == 'system' && isMasterAdmin()));
+      // Edit / remove: the uploader who added it, or any uploader / admin (matches the app's UI).
+      allow update, delete: if isSignedIn()
+        && (resource.data.uploadedByUid == request.auth.uid || isUploader());
     }
 
     // Media Requests Rules (User suggestions & Uploader Rights)

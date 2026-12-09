@@ -59,7 +59,7 @@ export const BottomSheet: React.FC<BottomSheetProps> = ({ open, onClose, title, 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative w-full sm:max-w-md max-h-[85dvh] flex flex-col bg-[#0d1322]/95 backdrop-blur-2xl border border-white/10 rounded-t-[28px] sm:rounded-[28px] shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
+        className="relative w-full sm:max-w-md max-h-[85dvh] flex flex-col bg-surface-2 border border-line rounded-t-[22px] sm:rounded-[28px] shadow-2xl animate-in slide-in-from-bottom-8 duration-200"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 12px)' }}
       >
         <div

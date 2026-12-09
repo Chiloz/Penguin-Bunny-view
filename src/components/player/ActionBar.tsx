@@ -34,7 +34,7 @@ export const ActionBar: React.FC<ActionBarProps> = (p) => (
     <Action label={p.muted ? 'Unmute' : 'Mute'} onClick={p.onToggleMute}>
       {p.muted ? <VolumeX className="w-[18px] h-[18px]" /> : <Volume2 className="w-[18px] h-[18px]" />}
     </Action>
-    <Action label="Sync" onClick={p.onResync}><RefreshCw className="w-[18px] h-[18px] text-sky-300" /></Action>
+    <Action label="Sync" onClick={p.onResync}><RefreshCw className="w-[18px] h-[18px] text-accent" /></Action>
     <Action label="Source" onClick={p.onOpenSource}><Layers className="w-[18px] h-[18px]" /></Action>
     <Action label="Invite" onClick={p.onShare}><Share2 className="w-[18px] h-[18px]" /></Action>
   </div>

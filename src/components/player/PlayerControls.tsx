@@ -64,7 +64,7 @@ const IconButton: React.FC<{
     title={label}
     disabled={disabled}
     onClick={(e) => { e.stopPropagation(); haptic(8); onClick(); }}
-    className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400/70 ${
+    className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
       active ? 'bg-white/20 text-white' : 'text-white/90 hover:bg-white/10'
     } ${className}`}
   >
@@ -102,7 +102,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
           className="h-9 px-2.5 rounded-full bg-white/10 border border-white/15 text-white text-xs font-semibold flex items-center gap-1.5 active:scale-95 transition-all"
           aria-label={`${p.memberCount} watching`}
         >
-          <Users className="w-3.5 h-3.5 text-sky-300" />
+          <Users className="w-3.5 h-3.5 text-accent" />
           {p.memberCount}
         </button>
         <IconButton label="Invite friends" onClick={p.onShare}>
@@ -116,7 +116,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
           type="button"
           aria-label="Back 10 seconds"
           onClick={(e) => { e.stopPropagation(); haptic(8); engine.skip(-10); }}
-          className={`pointer-events-auto relative rounded-full flex items-center justify-center text-white/90 bg-black/30 backdrop-blur-sm active:scale-90 transition-all ${p.compact ? 'w-10 h-10' : 'w-12 h-12'}`}
+          className={`pointer-events-auto relative rounded-full flex items-center justify-center text-white bg-black/45 backdrop-blur-md active:scale-90 transition-all ${p.compact ? 'w-10 h-10' : 'w-12 h-12'}`}
         >
           <RotateCcw className={p.compact ? 'w-6 h-6' : 'w-7 h-7'} strokeWidth={1.6} />
           <span className="absolute text-[9px] font-bold mt-0.5">10</span>
@@ -126,7 +126,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
           type="button"
           aria-label={state.playing ? 'Pause' : 'Play'}
           onClick={(e) => { e.stopPropagation(); haptic(14); engine.toggle(); }}
-          className={`pointer-events-auto rounded-full flex items-center justify-center text-white bg-white/15 backdrop-blur-md border border-white/25 shadow-2xl active:scale-90 transition-all ${p.compact ? 'w-14 h-14' : 'w-[68px] h-[68px] sm:w-20 sm:h-20'}`}
+          className={`pointer-events-auto rounded-full flex items-center justify-center text-white bg-black/45 backdrop-blur-md border border-white/30 shadow-2xl active:scale-90 transition-all ${p.compact ? 'w-14 h-14' : 'w-[68px] h-[68px] sm:w-20 sm:h-20'}`}
         >
           {state.playing ? <Pause className={p.compact ? 'w-6 h-6 fill-current' : 'w-8 h-8 fill-current'} /> : <Play className={p.compact ? 'w-6 h-6 fill-current ml-0.5' : 'w-8 h-8 fill-current ml-1'} />}
         </button>
@@ -135,7 +135,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
           type="button"
           aria-label="Forward 10 seconds"
           onClick={(e) => { e.stopPropagation(); haptic(8); engine.skip(10); }}
-          className={`pointer-events-auto relative rounded-full flex items-center justify-center text-white/90 bg-black/30 backdrop-blur-sm active:scale-90 transition-all ${p.compact ? 'w-10 h-10' : 'w-12 h-12'}`}
+          className={`pointer-events-auto relative rounded-full flex items-center justify-center text-white bg-black/45 backdrop-blur-md active:scale-90 transition-all ${p.compact ? 'w-10 h-10' : 'w-12 h-12'}`}
         >
           <RotateCw className={p.compact ? 'w-6 h-6' : 'w-7 h-7'} strokeWidth={1.6} />
           <span className="absolute text-[9px] font-bold mt-0.5">10</span>
@@ -193,7 +193,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
                 value={state.muted ? 0 : state.volume}
                 onChange={(e) => engine.setVolume(parseFloat(e.target.value))}
                 aria-label="Volume"
-                className="hidden md:block w-20 accent-sky-400 mr-1"
+                className="hidden md:block w-20 accent-[var(--color-accent)] mr-1"
               />
             )}
           </div>
@@ -206,7 +206,7 @@ export const PlayerControls: React.FC<PlayerControlsProps> = (p) => {
               <RefreshCw className="w-5 h-5" />
             </IconButton>
             <IconButton label="Video source" onClick={p.onOpenSource}>
-              <Layers className={`w-5 h-5 ${p.hasMultipleSources ? 'text-sky-300' : ''}`} />
+              <Layers className={`w-5 h-5 ${p.hasMultipleSources ? 'text-accent' : ''}`} />
             </IconButton>
             <IconButton label={p.isFullscreen ? 'Exit full screen' : 'Full screen'} onClick={p.onToggleFullscreen}>
               {p.isFullscreen ? <Minimize className="w-5 h-5" /> : <Maximize className="w-5 h-5" />}

@@ -1,975 +1,543 @@
-import React, { useState, useEffect } from 'react';
-import { 
-  Film, 
-  Tv, 
-  Search, 
-  Plus, 
-  Folder, 
-  Play, 
-  ShieldCheck, 
-  MessageSquare, 
-  Calendar, 
-  Star, 
-  Clapperboard, 
-  Clock,
-  Filter,
-  CheckCircle2,
-  Download,
-  UploadCloud,
-  ChevronRight,
-  ExternalLink,
-  Trash2,
-  AlertTriangle,
-  Edit,
-  X,
-  Users
-} from 'lucide-react';
-import { MediaItem, MediaEpisode, UserProfile } from '../types';
+import React, { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { addDoc, collection, deleteDoc, doc, onSnapshot, orderBy, query, serverTimestamp } from 'firebase/firestore';
+import { AlertTriangle, MessageSquarePlus, Play, Search, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
+import { MediaEpisode, MediaItem, UserProfile } from '../types';
 import { db } from '../firebase';
-import { collection, query, onSnapshot, orderBy, addDoc, serverTimestamp, getDocs, deleteDoc, doc } from 'firebase/firestore';
-import { LiquidGlassCard } from './LiquidGlassCard';
-import { SeriesFolderView } from './SeriesFolderView';
 import { MediaUploadModal } from './MediaUploadModal';
 import { MediaRequestModal } from './MediaRequestModal';
 import { AdminRequestsDrawer } from './AdminRequestsDrawer';
+import { Hero, HeroSkeleton } from './media/Hero';
+import { ContentRow, ROW_CARD_WIDTH } from './media/ContentRow';
+import { PosterCard, PosterSkeleton } from './media/PosterCard';
+import { Artwork } from './media/Artwork';
+import { PlayRequest, TitleDetail } from './media/TitleDetail';
+import { backdropSources, firstEpisode, matchesQuery, posterSources, topGenres, typeLabel } from './media/mediaUtils';
+import { listProgress, removeProgress, resumePoint, subscribeProgress, WatchProgress } from '../utils/watchHistory';
+
+export type CatalogView = 'home' | 'movie' | 'series' | 'anime' | 'search';
 
 interface MediaCatalogProps {
   currentUser: UserProfile;
-  onStartRoom: (movieTitle: string, streamUrl?: string, mediaItem?: MediaItem, episode?: MediaEpisode, seasonNumber?: number) => void;
+  view: CatalogView;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  onStartRoom: (movieTitle: string, streamUrl?: string, mediaItem?: MediaItem, episode?: MediaEpisode, seasonNumber?: number, startAt?: number) => void;
 }
 
-// Starter seed catalog items (using public Archive.org verified streaming videos)
-const INITIAL_STARTER_ITEMS: Omit<MediaItem, 'id' | 'createdAt'>[] = [
-  {
-    type: 'anime',
-    title: 'Sita Sings the Blues',
-    description: 'An acclaimed animated musical fantasy film blending ancient myth and modern romance with vibrant animation.',
-    posterUrl: 'https://archive.org/download/Sita_Sings_the_Blues/sita_poster.jpg',
-    backdropUrl: 'https://archive.org/download/Sita_Sings_the_Blues/sita_poster.jpg',
-    genres: ['Anime', 'Animation', 'Fantasy', 'Musical'],
-    releaseYear: 2008,
-    rating: 4.8,
-    audioLang: 'English (Original)',
-    status: 'completed',
-    storageProvider: 'archive_org',
-    uploadedByUid: 'system',
-    uploadedByName: 'Master Admin',
-    seasons: [
-      {
-        seasonNumber: 1,
-        seasonTitle: 'Complete Series',
-        episodes: [
-          {
-            episodeNumber: 1,
-            title: 'Part 1: The Exiled Princess',
-            streamUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            downloadUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            duration: 28
-          },
-          {
-            episodeNumber: 2,
-            title: 'Part 2: The Golden Deer',
-            streamUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            downloadUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            duration: 26
-          },
-          {
-            episodeNumber: 3,
-            title: 'Part 3: The Reunion',
-            streamUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            downloadUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues_720p.mp4',
-            duration: 28
-          }
-        ]
-      }
-    ]
-  },
+const MASTER_EMAIL = 'josaphatkychiloz@gmail.com';
+
+// Starter catalog, seeded once (by the master admin) into an empty library. Every file below was
+// checked against the Archive.org metadata API; the previous starter set pointed at files that never existed.
+const STARTER_ITEMS: Omit<MediaItem, 'id' | 'createdAt'>[] = [
   {
     type: 'movie',
     title: 'Night of the Living Dead',
-    description: 'The legendary masterpiece classic that defined the genre, completely restored and available for direct streaming.',
-    posterUrl: 'https://archive.org/download/night_of_the_living_dead_1968/notld.jpg',
-    genres: ['Horror', 'Classic', 'Mystery'],
+    description: 'A group of strangers barricade themselves in a Pennsylvania farmhouse as the recently dead rise and close in. The 1968 classic that invented the modern zombie film.',
+    posterUrl: 'https://archive.org/services/img/night_of_the_living_dead_dvd',
+    genres: ['Horror', 'Classic', 'Thriller'],
     releaseYear: 1968,
-    rating: 4.6,
+    rating: 7.8,
     duration: 96,
-    streamUrl: 'https://archive.org/download/night_of_the_living_dead_1968/night_of_the_living_dead_1968.mp4',
+    streamUrl: 'https://archive.org/download/night_of_the_living_dead_dvd/Night.mp4',
     storageProvider: 'archive_org',
+    archiveItemId: 'night_of_the_living_dead_dvd',
     uploadedByUid: 'system',
-    uploadedByName: 'Master Admin'
+    uploadedByName: 'Penguin View',
+  },
+  {
+    type: 'movie',
+    title: 'Sita Sings the Blues',
+    description: 'An animated retelling of the Ramayana, set to the 1920s jazz vocals of Annette Hanshaw and woven together with a modern story of heartbreak.',
+    posterUrl: 'https://archive.org/services/img/Sita_Sings_the_Blues',
+    genres: ['Animation', 'Musical', 'Fantasy'],
+    releaseYear: 2008,
+    rating: 7.9,
+    duration: 82,
+    streamUrl: 'https://archive.org/download/Sita_Sings_the_Blues/Sita_Sings_the_Blues.mp4',
+    storageProvider: 'archive_org',
+    archiveItemId: 'Sita_Sings_the_Blues',
+    uploadedByUid: 'system',
+    uploadedByName: 'Penguin View',
   },
   {
     type: 'series',
-    title: 'Cosmos: A Space Odyssey',
-    description: 'An exhilarating journey through space and time exploring our universe and modern physics.',
-    posterUrl: 'https://archive.org/download/cosmos-carl-sagan/cosmos.jpg',
-    genres: ['Documentary', 'Science', 'Adventure'],
-    releaseYear: 2014,
-    rating: 4.9,
+    title: 'Blender Open Movies',
+    description: 'The short films that put open-source animation on the map, from the Blender Institute.',
+    posterUrl: 'https://archive.org/services/img/ElephantsDream',
+    genres: ['Animation', 'Short', 'Comedy'],
+    releaseYear: 2008,
+    rating: 7.2,
     status: 'completed',
     storageProvider: 'archive_org',
     uploadedByUid: 'system',
-    uploadedByName: 'Master Admin',
+    uploadedByName: 'Penguin View',
     seasons: [
       {
         seasonNumber: 1,
-        seasonTitle: 'Season 1: Exploration',
+        seasonTitle: 'Season 1',
         episodes: [
-          {
-            episodeNumber: 1,
-            title: 'Episode 1: The Shores of the Cosmic Ocean',
-            streamUrl: 'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-            downloadUrl: 'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4',
-            duration: 45
-          },
-          {
-            episodeNumber: 2,
-            title: 'Episode 2: One Voice in the Cosmic Fugue',
-            streamUrl: 'https://archive.org/download/ElephantsDream/ed_hd.mp4',
-            downloadUrl: 'https://archive.org/download/ElephantsDream/ed_hd.mp4',
-            duration: 42
-          }
-        ]
-      }
-    ]
-  }
+          { episodeNumber: 1, title: 'Elephants Dream', streamUrl: 'https://archive.org/download/ElephantsDream/ed_hd.mp4', duration: 11 },
+          { episodeNumber: 2, title: 'Big Buck Bunny', streamUrl: 'https://archive.org/download/BigBuckBunny_328/BigBuckBunny_512kb.mp4', duration: 10 },
+        ],
+      },
+    ],
+  },
 ];
 
-export const MediaCatalog: React.FC<MediaCatalogProps> = ({
-  currentUser,
-  onStartRoom
-}) => {
+const timeOf = (i: MediaItem) => {
+  const c: any = i.createdAt;
+  if (!c) return 0;
+  if (typeof c.toMillis === 'function') return c.toMillis();
+  if (typeof c.seconds === 'number') return c.seconds * 1000;
+  const t = new Date(c).getTime();
+  return isNaN(t) ? 0 : t;
+};
+
+export const MediaCatalog: React.FC<MediaCatalogProps> = ({ currentUser, view, searchQuery, onSearchChange, onStartRoom }) => {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [selectedCategory, setSelectedCategory] = useState<'all' | 'movie' | 'series' | 'anime' | 'my_uploads'>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [selected, setSelected] = useState<MediaItem | null>(null);
+  const [genreFilter, setGenreFilter] = useState<string | null>(null);
 
-  // Selected series for Folder View
-  const [activeSeries, setActiveSeries] = useState<MediaItem | null>(null);
-
-  // Selected movie for Movie Details & Play Options Modal (Solves phone watch issue)
-  const [selectedMovie, setSelectedMovie] = useState<MediaItem | null>(null);
-  const [showMovieTrailerModal, setShowMovieTrailerModal] = useState<boolean>(false);
-
-  // Modals
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState<boolean>(false);
-  const [isRequestModalOpen, setIsRequestModalOpen] = useState<boolean>(false);
-  const [isAdminDrawerOpen, setIsAdminDrawerOpen] = useState<boolean>(false);
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
+  const [isAdminDrawerOpen, setIsAdminDrawerOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<MediaItem | null>(null);
-
-  // Trailer URL embed parser
-  const getEmbedUrl = (url?: string) => {
-    if (!url) return '';
-    if (url.includes('youtube.com/watch?v=')) {
-      const vid = url.split('v=')[1]?.split('&')[0];
-      return `https://www.youtube.com/embed/${vid}?autoplay=1`;
-    }
-    if (url.includes('youtu.be/')) {
-      const vid = url.split('youtu.be/')[1]?.split('?')[0];
-      return `https://www.youtube.com/embed/${vid}?autoplay=1`;
-    }
-    return url;
-  };
-
-  // Deletion State
   const [itemToDelete, setItemToDelete] = useState<MediaItem | null>(null);
-  const [isDeleting, setIsDeleting] = useState<boolean>(false);
-  const [deleteNotice, setDeleteNotice] = useState<string>('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [toast, setToast] = useState('');
 
-  // Check Master Admin
-  const isMasterAdmin = currentUser.email.toLowerCase() === 'josaphatkychiloz@gmail.com' || currentUser.role === 'master_admin';
+  const email = (currentUser.email || '').toLowerCase();
+  const isMasterAdmin = email === MASTER_EMAIL || currentUser.role === 'master_admin';
   const isUploader = isMasterAdmin || currentUser.role === 'uploader';
+  const canManageItem = useCallback((item: MediaItem) => isUploader || item.uploadedByUid === currentUser.uid, [isUploader, currentUser.uid]);
 
-  const canManageItem = (item: MediaItem) => {
-    return isMasterAdmin || isUploader || item.uploadedByUid === currentUser.uid;
+  // "Continue watching" lives in localStorage; re-render when it changes.
+  const progressList = useSyncExternalStore(
+    subscribeProgress,
+    () => localStorage.getItem('pv_watch_history_v1') || '',
+    () => ''
+  );
+  const progress: WatchProgress[] = useMemo(() => listProgress(), [progressList]);
+
+  // Library subscription
+  useEffect(() => {
+    setLoading(true);
+    let seeded = false;
+    const q = query(collection(db, 'media_items'), orderBy('createdAt', 'desc'));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const items: MediaItem[] = [];
+        snap.forEach((d) => items.push({ id: d.id, ...d.data() } as MediaItem));
+        setMediaItems(items);
+        setLoading(false);
+        setLoadError('');
+        // Seed an empty library once. Only the master admin may (Firestore rules enforce it too).
+        if (snap.empty && !seeded && isMasterAdmin && !snap.metadata.fromCache) {
+          seeded = true;
+          (async () => {
+            for (const s of STARTER_ITEMS) {
+              try { await addDoc(collection(db, 'media_items'), { ...s, createdAt: serverTimestamp() }); } catch (e) { console.warn('Seed failed', e); break; }
+            }
+          })();
+        }
+      },
+      (err) => {
+        console.error('Firestore media error:', err);
+        setLoadError('Could not load the library. Check your connection and pull to refresh.');
+        setLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [isMasterAdmin]);
+
+  // Reset genre filter when switching pages
+  useEffect(() => { setGenreFilter(null); }, [view]);
+
+  // Keep the open detail sheet fresh if the item is edited elsewhere.
+  useEffect(() => {
+    if (!selected) return;
+    const fresh = mediaItems.find((m) => m.id === selected.id);
+    if (!fresh) setSelected(null);
+    else if (fresh !== selected) setSelected(fresh);
+  }, [mediaItems]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 4000);
   };
+
+  // ---------------------------------------------------------------------------
+  // Playback
+  // ---------------------------------------------------------------------------
+  const play = useCallback(({ item, episode, seasonNumber, startAt }: PlayRequest) => {
+    setSelected(null);
+    if (episode) {
+      onStartRoom(item.title, episode.streamUrl, item, episode, seasonNumber || 1, startAt);
+    } else if (item.streamUrl) {
+      onStartRoom(item.title, item.streamUrl, item, undefined, undefined, startAt);
+    } else {
+      const first = firstEpisode(item);
+      if (first) onStartRoom(item.title, first.episode.streamUrl, item, first.episode, first.seasonNumber, startAt);
+      else setSelected(item);
+    }
+  }, [onStartRoom]);
+
+  const progressFor = useCallback((item: MediaItem) => progress.find((p) => p.mediaId === item.id) || null, [progress]);
+
+  /** Hero "Play": resume when there is progress, otherwise start at the top. */
+  const quickPlay = useCallback((item: MediaItem) => {
+    const p = progressFor(item);
+    const at = resumePoint(p);
+    if (p && at > 0) {
+      if (p.episodeNumber) {
+        const s = item.seasons?.find((x) => x.seasonNumber === p.seasonNumber);
+        const ep = s?.episodes.find((e) => e.episodeNumber === p.episodeNumber);
+        if (ep && s) return play({ item, episode: ep, seasonNumber: s.seasonNumber, startAt: at });
+      } else if (item.streamUrl) {
+        return play({ item, startAt: at });
+      }
+    }
+    play({ item });
+  }, [play, progressFor]);
 
   const handleDeleteConfirm = async () => {
     if (!itemToDelete) return;
     try {
       setIsDeleting(true);
       await deleteDoc(doc(db, 'media_items', itemToDelete.id));
-      setDeleteNotice(`"${itemToDelete.title}" has been deleted from Penguin View.`);
-      if (activeSeries?.id === itemToDelete.id) {
-        setActiveSeries(null);
-      }
+      removeProgress(itemToDelete.id);
+      showToast(`"${itemToDelete.title}" was removed.`);
+      if (selected?.id === itemToDelete.id) setSelected(null);
       setItemToDelete(null);
-      setTimeout(() => setDeleteNotice(''), 4500);
     } catch (err: any) {
-      console.error("Failed to delete media item:", err);
-      alert("Failed to delete media item: " + (err.message || 'Permission denied'));
+      console.error('Failed to delete media item:', err);
+      showToast(err?.code === 'permission-denied' ? "You don't have permission to remove this title." : 'Could not remove the title. Try again.');
     } finally {
       setIsDeleting(false);
     }
   };
 
-  // Real-time Firestore subscription to media_items
-  useEffect(() => {
-    setLoading(true);
-    const q = query(collection(db, 'media_items'), orderBy('createdAt', 'desc'));
+  // ---------------------------------------------------------------------------
+  // Derived shelves
+  // ---------------------------------------------------------------------------
+  const byNewest = useMemo(() => mediaItems.slice().sort((a, b) => timeOf(b) - timeOf(a)), [mediaItems]);
+  const pageItems = useMemo(() => (view === 'movie' || view === 'series' || view === 'anime' ? byNewest.filter((i) => i.type === view) : byNewest), [byNewest, view]);
 
-    const unsubscribe = onSnapshot(q, (snapshot) => {
-      const items: MediaItem[] = [];
-      snapshot.forEach((docSnap) => {
-        items.push({ id: docSnap.id, ...docSnap.data() } as MediaItem);
-      });
+  const featured = useMemo(() => {
+    const pool = pageItems.filter((i) => posterSources(i).length > 0);
+    const withBackdrop = pool.filter((i) => i.backdropUrl);
+    const ordered = [...withBackdrop, ...pool.filter((i) => !i.backdropUrl)];
+    return (ordered.length ? ordered : pageItems).slice(0, 5);
+  }, [pageItems]);
 
-      // If empty, auto-seed starter media items so the app is immediately alive
-      if (items.length === 0 && snapshot.empty) {
-        seedInitialItems();
-      } else {
-        setMediaItems(items);
-        setLoading(false);
-      }
-    }, (err) => {
-      console.error('Firestore media error:', err);
-      setLoading(false);
-    });
+  const continueItems = useMemo(
+    () => progress.map((p) => ({ p, item: mediaItems.find((m) => m.id === p.mediaId) })).filter((x): x is { p: WatchProgress; item: MediaItem } => !!x.item).slice(0, 12),
+    [progress, mediaItems]
+  );
 
-    return () => unsubscribe();
-  }, []);
+  const topRated = useMemo(() => mediaItems.filter((i) => (i.rating || 0) > 0).sort((a, b) => (b.rating! <= 5 ? b.rating! * 2 : b.rating!) - (a.rating! <= 5 ? a.rating! * 2 : a.rating!)).slice(0, 10), [mediaItems]);
+  const genres = useMemo(() => topGenres(pageItems, 8).filter((g) => pageItems.filter((i) => (i.genres || []).some((x) => x.trim().toLowerCase() === g.toLowerCase())).length >= 3).slice(0, 4), [pageItems]);
+  const myUploads = useMemo(() => byNewest.filter((i) => i.uploadedByUid === currentUser.uid), [byNewest, currentUser.uid]);
 
-  const seedInitialItems = async () => {
-    try {
-      for (const starter of INITIAL_STARTER_ITEMS) {
-        await addDoc(collection(db, 'media_items'), {
-          ...starter,
-          createdAt: serverTimestamp()
-        });
-      }
-    } catch (e) {
-      console.error('Seeding error:', e);
-      setLoading(false);
-    }
-  };
+  const searchResults = useMemo(() => (searchQuery.trim() ? byNewest.filter((i) => matchesQuery(i, searchQuery)) : []), [byNewest, searchQuery]);
 
-  // Filter items based on category and search query
-  const filteredItems = mediaItems.filter((item) => {
-    if (selectedCategory === 'my_uploads') {
-      const isMine = item.uploadedByUid === currentUser.uid || (isMasterAdmin && item.uploadedByUid === 'system');
-      if (!isMine) return false;
-    } else if (selectedCategory !== 'all' && item.type !== selectedCategory) {
-      return false;
-    }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
-      const matchTitle = item.title.toLowerCase().includes(q);
-      const matchGenre = item.genres?.some(g => g.toLowerCase().includes(q));
-      const matchDesc = item.description?.toLowerCase().includes(q);
-      return matchTitle || matchGenre || matchDesc;
-    }
-    return true;
-  });
+  const openItem = useCallback((item: MediaItem) => setSelected(item), []);
+  const row = (items: MediaItem[], ranked = false) =>
+    items.map((it, i) => (
+      <PosterCard key={it.id} item={it} onOpen={openItem} width={ROW_CARD_WIDTH} rank={ranked ? i + 1 : undefined} progress={(() => { const p = progressFor(it); return p && p.duration ? p.position / p.duration : undefined; })()} />
+    ));
 
-  // Count categories
-  const moviesCount = mediaItems.filter(i => i.type === 'movie').length;
-  const seriesCount = mediaItems.filter(i => i.type === 'series').length;
-  const animeCount = mediaItems.filter(i => i.type === 'anime').length;
-  const myUploadsCount = mediaItems.filter(i => i.uploadedByUid === currentUser.uid || (isMasterAdmin && i.uploadedByUid === 'system')).length;
+  // ---------------------------------------------------------------------------
+  // Render pieces
+  // ---------------------------------------------------------------------------
+  const toolbar = (
+    <div className="px-4 sm:px-8 lg:px-12 flex items-center justify-between gap-3 flex-wrap">
+      <p className="text-xs text-faint">
+        {loading ? 'Loading library…' : `${mediaItems.length} title${mediaItems.length === 1 ? '' : 's'} in the library`}
+      </p>
+      <div className="flex items-center gap-2">
+        {isMasterAdmin && (
+          <button type="button" onClick={() => setIsAdminDrawerOpen(true)} className="btn btn-ghost btn-sm">
+            <ShieldCheck className="w-4 h-4" /> Requests
+          </button>
+        )}
+        {isUploader ? (
+          <button type="button" onClick={() => { setEditingItem(null); setIsUploadModalOpen(true); }} className="btn btn-secondary btn-sm">
+            <Upload className="w-4 h-4" /> Add title
+          </button>
+        ) : (
+          <button type="button" onClick={() => setIsRequestModalOpen(true)} className="btn btn-secondary btn-sm">
+            <MessageSquarePlus className="w-4 h-4" /> Request a title
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
-  // Handle starting a movie watch party directly
-  const handleStartMovieParty = (movie: MediaItem) => {
-    onStartRoom(movie.title, movie.streamUrl, movie);
-  };
+  const grid = (items: MediaItem[]) => (
+    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-x-3 gap-y-6 sm:gap-x-4 px-4 sm:px-8 lg:px-12">
+      {items.map((it) => (
+        <PosterCard key={it.id} item={it} onOpen={openItem} progress={(() => { const p = progressFor(it); return p && p.duration ? p.position / p.duration : undefined; })()} />
+      ))}
+    </div>
+  );
 
-  // Handle starting an episode watch party
-  const handleStartEpisodeParty = (episode: MediaEpisode, series: MediaItem, seasonNumber: number) => {
-    const roomTitle = `${series.title} - S${seasonNumber}E${episode.episodeNumber}: ${episode.title}`;
-    onStartRoom(roomTitle, episode.streamUrl, series, episode, seasonNumber);
-  };
+  const emptyLibrary = (
+    <div className="px-6 py-24 text-center max-w-md mx-auto">
+      <div className="w-14 h-14 rounded-2xl bg-surface-2 border border-line mx-auto flex items-center justify-center mb-5">
+        <Play className="w-6 h-6 text-accent" />
+      </div>
+      <h2 className="font-display text-2xl font-bold text-white">The library is empty</h2>
+      <p className="text-sm text-muted mt-2 leading-relaxed">
+        {isUploader ? 'Add your first movie or series from Archive.org, Google Drive, Firebase Storage or a direct link.' : 'Nothing has been added yet. Ask for the movies you want to watch.'}
+      </p>
+      <button
+        type="button"
+        onClick={() => (isUploader ? (setEditingItem(null), setIsUploadModalOpen(true)) : setIsRequestModalOpen(true))}
+        className="btn btn-primary btn-lg mt-6"
+      >
+        {isUploader ? <><Upload className="w-5 h-5" /> Add a title</> : <><MessageSquarePlus className="w-5 h-5" /> Request a title</>}
+      </button>
+    </div>
+  );
 
-  // If a series folder is opened, show SeriesFolderView
-  if (activeSeries) {
-    return (
-      <SeriesFolderView
-        series={activeSeries}
-        currentUser={currentUser}
-        isMasterAdmin={isMasterAdmin}
-        isUploader={isUploader}
-        onBack={() => setActiveSeries(null)}
-        onStartWatchParty={handleStartEpisodeParty}
-        onEditSeries={(item) => {
-          setEditingItem(item);
-          setIsUploadModalOpen(true);
-        }}
-        onDeleteSeries={(item) => setItemToDelete(item)}
-        onRequestEpisodes={() => setIsRequestModalOpen(true)}
-      />
+  let body: React.ReactNode;
+
+  if (view === 'search' || searchQuery.trim()) {
+    body = (
+      <div className="pt-[calc(env(safe-area-inset-top)+76px)] md:pt-28 pb-8 space-y-6 animate-fade-in">
+        {/* Phone search field (desktop search lives in the top bar) */}
+        <div className="md:hidden px-4">
+          <label className="relative block">
+            <Search className="w-5 h-5 text-faint absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              id="catalog-search-input"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
+              autoComplete="off"
+              placeholder="Movies, series, genres…"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="field h-12 pl-11 pr-11 rounded-xl text-[16px]"
+            />
+            {searchQuery && (
+              <button type="button" aria-label="Clear search" onClick={() => onSearchChange('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-muted hover:text-white">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </label>
+        </div>
+
+        {searchQuery.trim() ? (
+          searchResults.length ? (
+            <>
+              <p className="px-4 sm:px-8 lg:px-12 text-sm text-muted">
+                {searchResults.length} result{searchResults.length === 1 ? '' : 's'} for <span className="text-white font-semibold">“{searchQuery.trim()}”</span>
+              </p>
+              {grid(searchResults)}
+            </>
+          ) : (
+            <div className="px-6 py-16 text-center max-w-sm mx-auto">
+              <Search className="w-8 h-8 mx-auto text-faint" />
+              <p className="mt-4 text-white font-semibold">No matches for “{searchQuery.trim()}”</p>
+              <p className="text-sm text-muted mt-1">Check the spelling, or ask for it to be added.</p>
+              <button type="button" onClick={() => setIsRequestModalOpen(true)} className="btn btn-secondary mt-5"><MessageSquarePlus className="w-4 h-4" /> Request it</button>
+            </div>
+          )
+        ) : (
+          <>
+            {topGenres(mediaItems, 12).length > 0 && (
+              <div className="px-4 sm:px-8 lg:px-12">
+                <p className="eyebrow mb-3">Browse by genre</p>
+                <div className="flex flex-wrap gap-2">
+                  {topGenres(mediaItems, 12).map((g) => (
+                    <button key={g} type="button" onClick={() => onSearchChange(g)} className="chip">{g}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {byNewest.length > 0 && (
+              <div className="space-y-3">
+                <p className="eyebrow px-4 sm:px-8 lg:px-12">Recently added</p>
+                {grid(byNewest.slice(0, 18))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    );
+  } else if (loading) {
+    body = (
+      <div>
+        <HeroSkeleton />
+        <div className="mt-8 space-y-10">
+          {[0, 1].map((r) => (
+            <div key={r} className="px-4 sm:px-8 lg:px-12">
+              <div className="h-5 w-40 rounded skeleton mb-4" />
+              <div className="flex gap-3 sm:gap-4 overflow-hidden">
+                {Array.from({ length: 8 }).map((_, i) => <PosterSkeleton key={i} width={ROW_CARD_WIDTH} />)}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  } else if (!mediaItems.length) {
+    body = <div className="pt-24">{emptyLibrary}</div>;
+  } else if (view === 'home') {
+    body = (
+      <div className="animate-fade-in">
+        <Hero items={featured} onPlay={quickPlay} onInfo={openItem} resumeFor={(i) => resumePoint(progressFor(i)) > 0} />
+        <div className="relative z-10 space-y-9 sm:space-y-11 md:-mt-14 pt-4 md:pt-0">
+          {continueItems.length > 0 && (
+            <ContentRow title="Continue watching">
+              {continueItems.map(({ p, item }) => (
+                <ContinueCard key={p.mediaId} p={p} item={item} onResume={() => quickPlay(item)} onRemove={() => removeProgress(p.mediaId)} />
+              ))}
+            </ContentRow>
+          )}
+          <ContentRow title="New on Penguin View">{row(byNewest.slice(0, 16))}</ContentRow>
+          {topRated.length >= 4 && <ContentRow title="Top rated">{row(topRated, true)}</ContentRow>}
+          {(['movie', 'series', 'anime'] as const).map((t) => {
+            const items = byNewest.filter((i) => i.type === t);
+            if (items.length < 2) return null;
+            return <ContentRow key={t} title={t === 'movie' ? 'Movies' : t === 'series' ? 'Series' : 'Anime'}>{row(items.slice(0, 20))}</ContentRow>;
+          })}
+          {genres.map((g) => {
+            const items = byNewest.filter((i) => (i.genres || []).some((x) => x.trim().toLowerCase() === g.toLowerCase()));
+            return items.length >= 3 ? <ContentRow key={g} title={g}>{row(items.slice(0, 20))}</ContentRow> : null;
+          })}
+          {isUploader && myUploads.length > 0 && <ContentRow title="Added by you">{row(myUploads.slice(0, 20))}</ContentRow>}
+          {toolbar}
+        </div>
+      </div>
+    );
+  } else {
+    // Movies / Series / Anime pages
+    const typeName = view === 'movie' ? 'Movies' : view === 'series' ? 'Series' : 'Anime';
+    const filtered = genreFilter ? pageItems.filter((i) => (i.genres || []).some((g) => g.trim().toLowerCase() === genreFilter.toLowerCase())) : pageItems;
+    body = pageItems.length ? (
+      <div className="animate-fade-in">
+        <Hero items={featured} onPlay={quickPlay} onInfo={openItem} resumeFor={(i) => resumePoint(progressFor(i)) > 0} />
+        <div className="relative z-10 md:-mt-10 pt-4 md:pt-0 space-y-5">
+          <div className="px-4 sm:px-8 lg:px-12 flex items-center gap-3 flex-wrap">
+            <h2 className="font-display text-2xl font-bold text-white mr-2">{typeName}</h2>
+            {topGenres(pageItems, 10).length > 0 && (
+              <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 w-full sm:w-auto">
+                <button type="button" className="chip" aria-pressed={!genreFilter} onClick={() => setGenreFilter(null)}>All</button>
+                {topGenres(pageItems, 10).map((g) => (
+                  <button key={g} type="button" className="chip" aria-pressed={genreFilter === g} onClick={() => setGenreFilter(g)}>{g}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          {grid(filtered)}
+          <div className="pt-6">{toolbar}</div>
+        </div>
+      </div>
+    ) : (
+      <div className="pt-28 px-6 text-center max-w-sm mx-auto">
+        <h2 className="font-display text-2xl font-bold text-white">No {typeName.toLowerCase()} yet</h2>
+        <p className="text-sm text-muted mt-2">Once {typeName.toLowerCase()} are added they’ll show up here.</p>
+        <button type="button" onClick={() => (isUploader ? setIsUploadModalOpen(true) : setIsRequestModalOpen(true))} className="btn btn-secondary mt-5">
+          {isUploader ? <><Upload className="w-4 h-4" /> Add {typeLabel(view as MediaItem['type']).toLowerCase()}</> : <><MessageSquarePlus className="w-4 h-4" /> Request one</>}
+        </button>
+      </div>
     );
   }
 
   return (
-    <div className="space-y-6 font-sans animate-in fade-in duration-200">
-      
-      {/* Deletion Toast / Notice */}
-      {deleteNotice && (
-        <div className="p-3.5 bg-red-950/80 border border-red-500/40 rounded-2xl text-red-200 text-xs flex items-center justify-between gap-3 shadow-lg backdrop-blur-md animate-in fade-in duration-200">
-          <div className="flex items-center gap-2.5">
-            <Trash2 className="w-4 h-4 text-red-400 shrink-0" />
-            <span className="font-semibold text-white">{deleteNotice}</span>
-          </div>
-          <button
-            onClick={() => setDeleteNotice('')}
-            className="p-1 hover:bg-white/10 rounded-lg text-slate-300 hover:text-white cursor-pointer"
-          >
-            ✕
-          </button>
+    <div className="relative">
+      {loadError && (
+        <div className="fixed top-[calc(env(safe-area-inset-top)+72px)] inset-x-4 md:left-auto md:right-6 md:w-96 z-50 px-4 py-3 rounded-xl bg-rose-950/90 border border-rose-500/30 text-rose-100 text-sm flex gap-2.5 items-start backdrop-blur-md">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" /> {loadError}
         </div>
       )}
 
-      {/* Top Banner & Action Controls */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 bg-gradient-to-r from-sky-950/40 via-indigo-950/40 to-[#0e1424]/60 p-4 sm:p-6 rounded-3xl border border-white/10 backdrop-blur-md shadow-xl">
-        <div className="space-y-1 text-left">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-500/20 text-sky-300 border border-sky-400/30 flex items-center gap-1.5">
-              <Film className="w-3 h-3" />
-              Internet Archive Cloud Streaming
-            </span>
-            {isMasterAdmin && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                Master Admin
-              </span>
-            )}
-            {!isMasterAdmin && isUploader && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                Uploader
-              </span>
-            )}
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-white font-display">
-            Movies, TV Series & Anime Hub
-          </h2>
-          <p className="hidden sm:block text-xs text-slate-400 max-w-xl">
-            Stream directly in exact millisecond sync with your friends, or choose the Data Saver mode to sync using your local downloaded copies.
-          </p>
-        </div>
+      {body}
 
-        {/* Action Buttons */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isMasterAdmin && (
-            <button
-              onClick={() => setIsAdminDrawerOpen(true)}
-              className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-md"
-            >
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
-              <span>Admin Requests</span>
-            </button>
-          )}
-
-          {isUploader ? (
-            <button
-              onClick={() => {
-                setEditingItem(null);
-                setIsUploadModalOpen(true);
-              }}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-400 to-indigo-600 hover:from-sky-300 hover:to-indigo-500 text-white text-xs font-bold transition-all shadow-lg shadow-sky-500/25 flex items-center gap-2 cursor-pointer active:scale-95"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Upload Studio</span>
-            </button>
-          ) : (
-            <button
-              onClick={() => setIsRequestModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer active:scale-95"
-            >
-              <MessageSquare className="w-4 h-4 text-sky-400" />
-              <span>Request Title or Rights</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Search Bar & Category Switcher */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        
-        {/* Category Pills */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          {[
-            { id: 'all', label: 'All Catalog', count: mediaItems.length },
-            { id: 'movie', label: '🎬 Movies', count: moviesCount },
-            { id: 'series', label: '📺 TV Series', count: seriesCount },
-            { id: 'anime', label: '⛩️ Anime', count: animeCount },
-            { id: 'my_uploads', label: '📤 My Uploads', count: myUploadsCount },
-          ].map((cat) => (
-            <button
-              key={cat.id}
-              onClick={() => setSelectedCategory(cat.id as any)}
-              className={`px-3.5 py-2 rounded-2xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                selectedCategory === cat.id
-                  ? 'bg-sky-500/25 text-white border border-sky-400/40 shadow-md'
-                  : 'bg-white/5 text-slate-400 hover:text-white border border-white/10 hover:bg-white/10'
-              }`}
-            >
-              <span>{cat.label}</span>
-              <span className="text-[10px] font-mono opacity-70">({cat.count})</span>
-            </button>
-          ))}
-
-          {/* Archive.org External Collection Browser */}
-          <a
-            href="https://archive.org/search?query=penguin-view"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3 py-2 rounded-2xl text-xs font-medium text-slate-400 hover:text-sky-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-all flex items-center gap-1.5 whitespace-nowrap"
-            title="Browse all files uploaded to the community Internet Archive collection"
-          >
-            <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-            <span>Archive.org S3</span>
-          </a>
-        </div>
-
-        {/* Search Input */}
-        <div className="relative min-w-[240px] sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Search titles, genres, anime..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 text-xs text-slate-100 liquid-glass-input rounded-2xl"
-          />
-        </div>
-
-      </div>
-
-      {/* Catalog Grid */}
-      {loading ? (
-        <div className="text-center py-20 space-y-3">
-          <div className="w-10 h-10 border-2 border-sky-400 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-slate-400">Loading catalog from Internet Archive...</p>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <div className="text-center py-16 bg-white/[0.02] border border-white/10 rounded-3xl space-y-3">
-          <Film className="w-10 h-10 text-slate-500 mx-auto" />
-          <p className="text-sm font-semibold text-white">No titles found</p>
-          <p className="text-xs text-slate-400 max-w-sm mx-auto">
-            {searchQuery ? `No matches for "${searchQuery}". Try a different keyword.` : 'No titles available in this category yet.'}
-          </p>
-          <div className="pt-2">
-            <button
-              onClick={() => setIsRequestModalOpen(true)}
-              className="text-xs text-sky-400 hover:text-sky-300 font-semibold cursor-pointer underline"
-            >
-              Request this title from the admin
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {filteredItems.map((item) => (
-            <div
-              key={item.id}
-              onClick={() => {
-                if (item.type === 'movie') {
-                  setSelectedMovie(item);
-                } else {
-                  setActiveSeries(item);
-                }
-              }}
-              className="group relative rounded-2xl overflow-hidden bg-slate-900/60 border border-white/10 hover:border-sky-400/50 transition-all duration-300 flex flex-col justify-between shadow-lg hover:shadow-2xl hover:shadow-sky-500/10 cursor-pointer active:scale-[0.98]"
-            >
-              {/* Poster Container */}
-              <div className="aspect-[2/3] w-full relative overflow-hidden bg-slate-800">
-                {item.posterUrl ? (
-                  <img
-                    src={item.posterUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                    referrerPolicy="no-referrer"
-                    loading="lazy"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900">
-                    {item.type === 'movie' ? (
-                      <Film className="w-8 h-8 text-sky-400 mb-1" />
-                    ) : (
-                      <Folder className="w-8 h-8 text-indigo-400 mb-1" />
-                    )}
-                    <span className="text-[11px] font-bold text-slate-300 line-clamp-2">{item.title}</span>
-                  </div>
-                )}
-
-                {/* Top Badge: Type & Audio */}
-                <div className="absolute top-2 left-2 flex flex-col gap-1 items-start z-10">
-                  <span className="px-2 py-0.5 rounded-md bg-black/80 backdrop-blur-md text-[9px] font-mono font-bold uppercase tracking-wider text-sky-300 border border-white/10">
-                    {item.type}
-                  </span>
-                  {item.audioLang && (
-                    <span className="px-1.5 py-0.5 rounded-md bg-indigo-950/90 backdrop-blur-md text-[9px] font-mono text-indigo-200 border border-white/10">
-                      {item.audioLang}
-                    </span>
-                  )}
-                </div>
-
-                {/* Center Play Indicator for Movies (Prominently visible on phone) */}
-                {item.type === 'movie' && (
-                  <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-10">
-                    <div className="w-10 h-10 rounded-full bg-sky-500/90 sm:bg-sky-500/70 text-white flex items-center justify-center shadow-lg backdrop-blur-md sm:opacity-0 group-hover:opacity-100 transition-all duration-300 transform group-hover:scale-110">
-                      <Play className="w-4 h-4 fill-white ml-0.5" />
-                    </div>
-                  </div>
-                )}
-
-                {/* Top Right: Delete & Edit buttons for authorized users */}
-                {canManageItem(item) && (
-                  <div className="absolute top-2 right-2 flex items-center gap-1 z-20">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingItem(item);
-                        setIsUploadModalOpen(true);
-                      }}
-                      className="p-1.5 rounded-lg bg-black/80 hover:bg-indigo-600 text-slate-300 hover:text-white backdrop-blur-md border border-white/20 transition-all shadow-lg cursor-pointer"
-                      title="Edit / Replace video link"
-                    >
-                      <Edit className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setItemToDelete(item);
-                      }}
-                      className="p-1.5 rounded-lg bg-black/80 hover:bg-red-600 text-red-300 hover:text-white backdrop-blur-md border border-white/20 transition-all shadow-lg cursor-pointer group/del"
-                      title="Delete from Penguin View"
-                    >
-                      <Trash2 className="w-3 h-3 group-hover/del:scale-110 transition-transform" />
-                    </button>
-                  </div>
-                )}
-
-                {/* Rating Badge */}
-                {item.rating && (
-                  <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/80 backdrop-blur-md text-[10px] font-bold text-amber-400 flex items-center gap-1 border border-white/10 z-10">
-                    <Star className="w-3 h-3 fill-amber-400" />
-                    <span>{item.rating}</span>
-                  </div>
-                )}
-
-                {/* Desktop hover overlay with quick action */}
-                <div className="hidden sm:flex absolute inset-0 bg-gradient-to-t from-black/95 via-black/50 to-black/20 opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex-col justify-between p-3 text-left z-20">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono font-bold text-sky-300 uppercase tracking-wider">
-                      {item.storageProvider === 'firebase' ? '🔥 Firebase' : '☁️ Archive'}
-                    </span>
-                    {canManageItem(item) && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setItemToDelete(item);
-                        }}
-                        className="px-2 py-1 rounded-lg bg-red-600/90 hover:bg-red-600 text-white text-[10px] font-bold flex items-center gap-1 shadow cursor-pointer active:scale-95"
-                        title="Delete from Penguin View"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                        <span>Delete</span>
-                      </button>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    {item.type === 'movie' ? (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedMovie(item);
-                        }}
-                        className="w-full py-2 bg-gradient-to-r from-sky-400 to-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 cursor-pointer active:scale-95"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-white" />
-                        <span>Watch Movie</span>
-                      </button>
-                    ) : (
-                      <div className="w-full py-2 bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5">
-                        <Folder className="w-3.5 h-3.5" />
-                        <span>Open Folder</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Title & Metadata Card Footer with Mobile Touch Button */}
-              <div className="p-3 text-left space-y-1.5 bg-[#090e1c] flex flex-col justify-between flex-grow">
-                <div>
-                  <h3 className="text-xs font-bold text-white group-hover:text-sky-300 transition-colors line-clamp-1 font-display">
-                    {item.title}
-                  </h3>
-                  <div className="flex items-center justify-between text-[10px] text-slate-400 font-mono mt-0.5">
-                    <span>{item.releaseYear || '2024'}</span>
-                    {item.type === 'movie' ? (
-                      <span>{item.duration ? `${item.duration}m` : 'Movie'}</span>
-                    ) : (
-                      <span>{item.seasons?.length || 1} Season{(item.seasons?.length || 1) > 1 ? 's' : ''}</span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Mobile & Desktop Action Buttons */}
-                <div className="pt-1">
-                  {item.type === 'movie' ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setSelectedMovie(item);
-                      }}
-                      className="w-full py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white text-[11px] font-bold shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                    >
-                      <Play className="w-3 h-3 fill-white" />
-                      <span>Watch Movie</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setActiveSeries(item);
-                      }}
-                      className="w-full py-1.5 px-2.5 rounded-xl bg-white/10 hover:bg-white/15 text-slate-200 hover:text-white text-[11px] font-semibold border border-white/10 flex items-center justify-center gap-1.5 cursor-pointer active:scale-95 transition-all"
-                    >
-                      <Folder className="w-3 h-3 text-sky-400" />
-                      <span>View Episodes</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-            </div>
-          ))}
+      {/* Toast */}
+      {toast && (
+        <div className="fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+84px)] md:bottom-8 z-[80] px-4 py-3 rounded-xl bg-surface-3 border border-line text-sm text-white shadow-2xl animate-fade-up max-w-[92vw]">
+          {toast}
         </div>
       )}
 
-      {/* Upload Studio Modal */}
+      {selected && (
+        <TitleDetail
+          item={selected}
+          currentUser={currentUser}
+          canManage={canManageItem(selected)}
+          onClose={() => setSelected(null)}
+          onPlay={play}
+          onEdit={(item) => { setEditingItem(item); setIsUploadModalOpen(true); }}
+          onDelete={(item) => setItemToDelete(item)}
+          onRequest={() => setIsRequestModalOpen(true)}
+        />
+      )}
+
       {isUploadModalOpen && (
         <MediaUploadModal
           isOpen={isUploadModalOpen}
-          onClose={() => {
-            setIsUploadModalOpen(false);
-            setEditingItem(null);
-          }}
+          onClose={() => { setIsUploadModalOpen(false); setEditingItem(null); }}
           currentUser={currentUser}
           existingMediaItem={editingItem}
         />
       )}
 
-      {/* Viewer Request Title / Uploader Rights Modal */}
-      <MediaRequestModal
-        isOpen={isRequestModalOpen}
-        onClose={() => setIsRequestModalOpen(false)}
-        currentUser={currentUser}
-      />
+      <MediaRequestModal isOpen={isRequestModalOpen} onClose={() => setIsRequestModalOpen(false)} currentUser={currentUser} />
+      <AdminRequestsDrawer isOpen={isAdminDrawerOpen} onClose={() => setIsAdminDrawerOpen(false)} currentUser={currentUser} />
 
-      {/* Master Admin Requests Drawer */}
-      <AdminRequestsDrawer
-        isOpen={isAdminDrawerOpen}
-        onClose={() => setIsAdminDrawerOpen(false)}
-        currentUser={currentUser}
-      />
-
-      {/* Delete Confirmation Modal */}
       {itemToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-[#0d1322] border border-red-500/40 rounded-3xl p-6 shadow-2xl space-y-5 text-left relative overflow-hidden">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400 shrink-0">
-                <Trash2 className="w-6 h-6" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">
-                  Remove "{itemToDelete.title}"?
-                </h3>
-                <p className="text-xs text-slate-300 leading-relaxed">
-                  This will permanently remove this {itemToDelete.type} from Penguin View so you can re-upload a working or higher-quality version.
-                </p>
-              </div>
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center sm:p-4" role="alertdialog" aria-modal="true">
+          <button type="button" aria-label="Cancel" className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade-in cursor-default" onClick={() => setItemToDelete(null)} />
+          <div className="relative w-full sm:max-w-sm bg-surface-2 border border-line rounded-t-2xl sm:rounded-2xl p-6 pb-[max(env(safe-area-inset-bottom),24px)] shadow-2xl max-sm:animate-sheet-up sm:animate-scale-up">
+            <div className="w-11 h-11 rounded-xl bg-rose-500/12 border border-rose-500/25 flex items-center justify-center text-rose-300 mb-4">
+              <Trash2 className="w-5 h-5" />
             </div>
-
-            <div className="p-3 bg-red-950/30 border border-red-500/20 rounded-xl text-[11px] text-red-200 space-y-1">
-              <p className="font-semibold flex items-center gap-1.5 text-red-300">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>Confirm Removal</span>
-              </p>
-              <p className="text-red-300/80">
-                Title: <strong>{itemToDelete.title}</strong> {itemToDelete.releaseYear ? `(${itemToDelete.releaseYear})` : ''}
-              </p>
-            </div>
-
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setItemToDelete(null)}
-                disabled={isDeleting}
-                className="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-xs font-semibold transition-all cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleDeleteConfirm}
-                disabled={isDeleting}
-                className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition-all shadow-lg shadow-red-600/30 flex items-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50"
-              >
-                {isDeleting ? (
-                  <span className="animate-spin text-sm">⏳</span>
-                ) : (
-                  <Trash2 className="w-4 h-4" />
-                )}
-                <span>{isDeleting ? 'Deleting...' : 'Yes, Delete Movie'}</span>
-              </button>
+            <h3 className="font-display text-lg font-bold text-white">Remove “{itemToDelete.title}”?</h3>
+            <p className="text-sm text-muted mt-1.5 leading-relaxed">It disappears from the library for everyone. The video file itself isn’t deleted, so you can add it again later.</p>
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button type="button" onClick={() => setItemToDelete(null)} className="btn btn-secondary">Cancel</button>
+              <button type="button" onClick={handleDeleteConfirm} disabled={isDeleting} className="btn btn-danger">{isDeleting ? 'Removing…' : 'Remove'}</button>
             </div>
           </div>
         </div>
       )}
+    </div>
+  );
+};
 
-      {/* Movie Details & Play Options Modal (Tapping a movie brings this on phones and desktop) */}
-      {selectedMovie && (
-        <div 
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
-          onClick={() => {
-            setSelectedMovie(null);
-            setShowMovieTrailerModal(false);
-          }}
-        >
-          <div 
-            className="w-full max-w-xl bg-[#0b101e]/95 border border-white/15 rounded-3xl p-5 sm:p-7 shadow-2xl relative text-left overflow-hidden space-y-5 my-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Top Bar with Badge & Close Button */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-500/20 text-sky-300 border border-sky-400/30 flex items-center gap-1.5">
-                  <Film className="w-3.5 h-3.5" />
-                  Movie Stream
-                </span>
-                {selectedMovie.releaseYear && (
-                  <span className="px-2 py-0.5 rounded-md bg-white/5 text-slate-300 text-xs font-mono border border-white/10">
-                    {selectedMovie.releaseYear}
-                  </span>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedMovie(null);
-                  setShowMovieTrailerModal(false);
-                }}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-all cursor-pointer"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Poster and Details Layout */}
-            <div className="flex flex-col sm:flex-row gap-5 items-start">
-              {/* Poster Card */}
-              <div className="w-28 sm:w-36 aspect-[2/3] rounded-2xl overflow-hidden bg-slate-800 border border-white/15 shadow-xl shrink-0 mx-auto sm:mx-0 relative">
-                {selectedMovie.posterUrl ? (
-                  <img
-                    src={selectedMovie.posterUrl}
-                    alt={selectedMovie.title}
-                    className="w-full h-full object-cover"
-                    referrerPolicy="no-referrer"
-                  />
-                ) : (
-                  <div className="w-full h-full flex flex-col items-center justify-center p-3 text-center bg-gradient-to-br from-slate-900 to-indigo-950">
-                    <Film className="w-8 h-8 text-sky-400 mb-2" />
-                    <span className="text-[11px] font-bold text-slate-300 line-clamp-2">{selectedMovie.title}</span>
-                  </div>
-                )}
-                {selectedMovie.rating && (
-                  <div className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded-md bg-black/80 backdrop-blur-md text-[10px] font-bold text-amber-400 flex items-center gap-1 border border-white/10">
-                    <Star className="w-3 h-3 fill-amber-400" />
-                    <span>{selectedMovie.rating}</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Title & Metadata */}
-              <div className="space-y-2.5 flex-grow text-left">
-                <div>
-                  <h3 className="text-xl sm:text-2xl font-bold text-white font-display leading-tight">
-                    {selectedMovie.title}
-                  </h3>
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 font-mono mt-1">
-                    {selectedMovie.duration && (
-                      <span className="flex items-center gap-1 text-slate-300">
-                        <Clock className="w-3.5 h-3.5 text-sky-400" />
-                        {selectedMovie.duration} mins
-                      </span>
-                    )}
-                    {selectedMovie.audioLang && (
-                      <span className="px-2 py-0.5 rounded-md bg-indigo-950/80 text-indigo-300 border border-indigo-500/30 text-[10px]">
-                        {selectedMovie.audioLang}
-                      </span>
-                    )}
-                    <span className="px-2 py-0.5 rounded-md bg-white/5 text-slate-400 text-[10px] border border-white/10">
-                      {selectedMovie.storageProvider === 'firebase' ? '🔥 Firebase' : '☁️ Archive Cloud'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Genre Chips */}
-                {selectedMovie.genres && selectedMovie.genres.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedMovie.genres.map((g, idx) => (
-                      <span
-                        key={idx}
-                        className="px-2.5 py-0.5 rounded-full text-[10px] font-medium bg-sky-500/10 text-sky-300 border border-sky-500/20"
-                      >
-                        {g}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Synopsis / Description */}
-                <p className="text-xs text-slate-300 leading-relaxed line-clamp-4">
-                  {selectedMovie.description || 'No description provided for this title.'}
-                </p>
-              </div>
-            </div>
-
-            {/* Play & Stream Action Buttons */}
-            <div className="space-y-3 pt-3 border-t border-white/10">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-bold flex items-center gap-1.5">
-                  <Play className="w-3.5 h-3.5 text-sky-400" />
-                  Choose Playback Option
-                </span>
-                {selectedMovie.streamUrl ? (
-                  <span className="text-[10px] text-emerald-400 font-mono flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    Ready to Stream
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-amber-400 font-mono">
-                    Stream link pending
-                  </span>
-                )}
-              </div>
-
-              {/* Main Play Action Buttons */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {/* 1. Direct Watch Movie */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleStartMovieParty(selectedMovie);
-                    setSelectedMovie(null);
-                  }}
-                  className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-sky-400 to-indigo-600 hover:from-sky-300 hover:to-indigo-500 text-white font-bold text-sm shadow-xl shadow-sky-500/25 flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
-                >
-                  <Play className="w-4 h-4 fill-white" />
-                  <span>Watch Movie Now</span>
-                </button>
-
-                {/* 2. Start Watch Party with Friends */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    handleStartMovieParty(selectedMovie);
-                    setSelectedMovie(null);
-                  }}
-                  className="w-full py-3 px-4 rounded-2xl bg-indigo-600/30 hover:bg-indigo-600/40 border border-indigo-400/40 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer active:scale-95 transition-all"
-                >
-                  <Users className="w-4 h-4 text-sky-300" />
-                  <span>Start Watch Party</span>
-                </button>
-              </div>
-
-              {/* Extra Options: Trailer, Direct Download, Edit & Delete */}
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                {selectedMovie.trailerUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setShowMovieTrailerModal(true)}
-                    className="px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all"
-                  >
-                    <Film className="w-3.5 h-3.5" />
-                    <span>Watch Trailer</span>
-                  </button>
-                )}
-
-                {selectedMovie.streamUrl && (
-                  <a
-                    href={selectedMovie.streamUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download={selectedMovie.title}
-                    className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-all"
-                  >
-                    <Download className="w-3.5 h-3.5 text-sky-400" />
-                    <span>Download Video</span>
-                  </a>
-                )}
-
-                {canManageItem(selectedMovie) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingItem(selectedMovie);
-                        setIsUploadModalOpen(true);
-                        setSelectedMovie(null);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all"
-                    >
-                      <Edit className="w-3.5 h-3.5" />
-                      <span>Edit Video Link</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setItemToDelete(selectedMovie);
-                        setSelectedMovie(null);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 text-red-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 text-red-400" />
-                      <span>Delete</span>
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
+const ContinueCard: React.FC<{ p: WatchProgress; item: MediaItem; onResume: () => void; onRemove: () => void }> = ({ p, item, onResume, onRemove }) => {
+  const pct = p.duration > 0 ? Math.min(1, p.position / p.duration) : 0;
+  const left = p.duration > 0 ? Math.max(0, Math.round((p.duration - p.position) / 60)) : 0;
+  return (
+    <div className="group relative shrink-0" style={{ width: 'clamp(220px, 62vw, 300px)' }}>
+      <button type="button" onClick={onResume} className="block w-full text-left">
+        <div className="relative aspect-video rounded-xl overflow-hidden ring-1 ring-white/[0.06] transition-all duration-300 md:group-hover:ring-white/25">
+          <Artwork sources={backdropSources(item)} title={item.title} variant="backdrop" className="absolute inset-0" imgClassName="transition-transform duration-700 md:group-hover:scale-[1.04]" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="w-12 h-12 rounded-full bg-black/55 border border-white/50 backdrop-blur-sm flex items-center justify-center transition-transform md:group-hover:scale-110">
+              <Play className="w-5 h-5 text-white fill-current ml-0.5" />
+            </span>
+          </span>
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-white/20"><div className="h-full bg-accent" style={{ width: `${Math.max(3, pct * 100)}%` }} /></div>
         </div>
-      )}
-
-      {/* Embedded Movie Trailer Modal */}
-      {showMovieTrailerModal && selectedMovie?.trailerUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-3xl bg-[#0e1424] border border-white/20 rounded-3xl p-4 shadow-2xl relative">
-            <div className="flex items-center justify-between pb-3">
-              <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                <Film className="w-4 h-4 text-rose-400" />
-                <span>{selectedMovie.title} - Official Trailer</span>
-              </h4>
-              <button
-                type="button"
-                onClick={() => setShowMovieTrailerModal(false)}
-                className="p-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="aspect-video w-full rounded-2xl overflow-hidden bg-black shadow-2xl border border-white/15">
-              <iframe
-                src={getEmbedUrl(selectedMovie.trailerUrl)}
-                title={`${selectedMovie.title} Trailer`}
-                className="w-full h-full"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                allowFullScreen
-              />
-            </div>
-          </div>
+        <div className="pt-2 pr-8">
+          <p className="text-[13px] font-semibold text-fg line-clamp-1">{item.title}</p>
+          <p className="text-[11.5px] text-faint mt-0.5 line-clamp-1">
+            {p.episodeNumber ? `S${p.seasonNumber || 1}:E${p.episodeNumber}` : 'Movie'}{left ? ` · ${left} min left` : ''}
+          </p>
         </div>
-      )}
-
+      </button>
+      <button type="button" onClick={onRemove} aria-label={`Remove ${item.title} from continue watching`} className="absolute right-0 bottom-1 w-8 h-8 rounded-full flex items-center justify-center text-faint hover:text-white hover:bg-white/10 transition-colors">
+        <X className="w-4 h-4" />
+      </button>
     </div>
   );
 };

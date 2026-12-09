@@ -21,9 +21,12 @@ import {
   SourceKind,
   addCacheBust,
   buildCandidates,
+  isArchiveUrl,
   isServerApiAvailable,
+  normalizeStreamUrl,
+  resolveArchiveCandidates,
 } from './sources';
-import { canPlayNativeHls, msSinceUserGesture } from './device';
+import { canPlayNativeHls, isMobile, msSinceUserGesture } from './device';
 
 export type EngineStatus = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -294,9 +297,20 @@ export class MediaEngine {
   // -------------------------------------------------------------------------
 
   /** Load a stream URL (Drive, Archive.org, HLS, direct, or blob:). */
-  async load(raw: string, opts: { startAt?: number; autoplay?: boolean } = {}): Promise<void> {
-        const token = this.beginLoad(opts);
+  async load(raw: string, opts: { startAt?: number; autoplay?: boolean; kickoff?: boolean } = {}): Promise<void> {
+    const token = this.beginLoad(opts);
     this.rawUrl = raw;
+    const url = normalizeStreamUrl(raw);
+
+    // Archive.org: ask the metadata API which files really exist instead of guessing filenames.
+    if (isArchiveUrl(url)) {
+      const resolved = await resolveArchiveCandidates(url, isMobile);
+      if (token !== this.token) return;
+      if (resolved && resolved.length) {
+        this.startWithCandidates(resolved, token);
+        return;
+      }
+    }
 
     let apiAvailable = this.apiKnown;
     if (apiAvailable === null) {
@@ -304,21 +318,36 @@ export class MediaEngine {
       this.apiKnown = apiAvailable;
       if (token !== this.token) return; // superseded while probing
     }
-    this.startWithCandidates(buildCandidates(raw, { apiAvailable }), token);
+    this.startWithCandidates(buildCandidates(url, { apiAvailable }), token);
+  }
+
+  /**
+   * "Kickoff" = the person who just pressed Play on a title. Their first successful playback is a real
+   * user action and must be written to the room; otherwise the room still says "paused" and the sync
+   * layer would immediately pause the movie again (the old "I pressed play and nothing happens" bug).
+   */
+  private kickoff = false;
+
+  /** True once, right after a kickoff load becomes ready. The room sync layer asks this in onReady. */
+  consumeKickoff(): boolean {
+    const k = this.kickoff;
+    this.kickoff = false;
+    return k;
   }
 
   /** Load a user-selected local File. Fully synchronous so iOS keeps the user-gesture context. */
-  loadFile(file: File | Blob, opts: { startAt?: number; autoplay?: boolean } = {}): void {
-        const token = this.beginLoad(opts);
+  loadFile(file: File | Blob, opts: { startAt?: number; autoplay?: boolean; kickoff?: boolean } = {}): void {
+    const token = this.beginLoad(opts);
     const url = URL.createObjectURL(file);
     this.ownedBlobUrl = url;
     this.rawUrl = url;
     this.startWithCandidates([{ url, kind: 'blob', label: 'Local file' }], token);
   }
 
-  private beginLoad(opts: { startAt?: number; autoplay?: boolean }): number {
+  private beginLoad(opts: { startAt?: number; autoplay?: boolean; kickoff?: boolean }): number {
     const token = ++this.token;
     this.session = true;
+    this.kickoff = !!opts.kickoff;
     this.teardownMedia();
     this.resumeAt = Math.max(0, opts.startAt || 0);
     this.lastGoodTime = this.resumeAt;
@@ -801,6 +830,10 @@ export class MediaEngine {
       }
       if (tag === 'notfound' || res.status === 404) {
         return { code: 'not-found', message: 'The video file was not found.', hint: 'It may have been moved or deleted.' };
+      }
+      if (type.includes('text/html') && !url.startsWith('/api/')) {
+        // Static hosting answers unknown files with index.html: the file simply isn't there.
+        return { code: 'not-found', message: 'The video file was not found.', hint: 'The link may be wrong, or the file was moved or deleted.' };
       }
       if (type.includes('text/html')) {
         // Static hosting rewrites unknown paths to index.html: there is no streaming server here.

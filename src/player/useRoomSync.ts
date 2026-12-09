@@ -89,6 +89,11 @@ export function useRoomSync({ roomId, currentUser, engine, onReaction }: UseRoom
   useEffect(() => {
     return engine.onReady(() => {
       const r = roomRef.current;
+      // The person who pressed Play starts the room for everyone instead of being synced to "paused".
+      if (engine.consumeKickoff() && r && !r.isPlaying) {
+        void engine.play('user');
+        return;
+      }
       if (r) applyRoomState(r, true);
     });
   }, [engine, applyRoomState]);
