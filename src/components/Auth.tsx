@@ -9,7 +9,7 @@ import {
 import { setDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
-import { BrandMark } from './shell/BrandMark';
+import { BrandMark, BrandLockup } from './shell/BrandMark';
 
 interface AuthProps {
   onAuthSuccess: (uid: string) => void;
@@ -164,12 +164,13 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
       </div>
 
       <header className="relative px-6 sm:px-10 pt-[max(env(safe-area-inset-top),20px)] h-16 sm:h-20 flex items-center box-content">
-        <BrandMark size={34} withWordmark />
+        <span className="hidden lg:block"><BrandMark size={34} withWordmark /></span>
       </header>
 
       <main className="relative flex-1 flex items-center justify-center px-5 pb-[max(env(safe-area-inset-bottom),24px)]">
         <div className="w-full max-w-[1100px] grid lg:grid-cols-[1.1fr_1fr] gap-10 lg:gap-20 items-center">
           <div className="hidden lg:block">
+            <BrandLockup width={200} className="mb-8 -ml-2 animate-fade-up" />
             <h1 className="font-display text-6xl font-extrabold tracking-[-0.035em] leading-[0.95] text-white text-balance">
               Movie night,<br />in perfect sync.
             </h1>
@@ -185,6 +186,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
 
           <div className="w-full max-w-[420px] mx-auto lg:mx-0 lg:justify-self-end">
             <div className="lg:hidden text-center mb-8">
+              <BrandLockup width={150} className="mx-auto mb-5 animate-fade-up" />
               <h1 className="font-display text-[34px] font-extrabold tracking-tight leading-[1.02] text-white">Movie night,<br />in perfect sync.</h1>
               <p className="mt-3 text-muted text-[15px]">Watch together from anywhere.</p>
             </div>

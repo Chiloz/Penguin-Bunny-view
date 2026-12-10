@@ -126,7 +126,7 @@ export const sendPushNotification = (
         detail: {
           title,
           body: options.body,
-          icon: options.icon || '/penguin_logo.jpg',
+          icon: options.icon || '/pwa-192x192.png',
           tag: options.tag,
           onClick: options.onClick
         }
@@ -145,8 +145,8 @@ export const sendPushNotification = (
       navigator.serviceWorker.ready.then((registration) => {
         registration.showNotification(title, {
           body: options.body,
-          icon: options.icon || '/penguin_logo.jpg',
-          badge: '/penguin_logo.jpg',
+          icon: options.icon || '/pwa-192x192.png',
+          badge: '/brand/badge-96.png',
           tag: options.tag || 'penguin-alert',
           renotify: true,
           data: options.url || '/',
@@ -171,8 +171,8 @@ const tryDirectNotification = (
   try {
     const notif = new Notification(title, {
       body: options.body,
-      icon: options.icon || '/penguin_logo.jpg',
-      badge: '/penguin_logo.jpg',
+      icon: options.icon || '/pwa-192x192.png',
+      badge: '/brand/badge-96.png',
       tag: options.tag,
       silent: false,
     });

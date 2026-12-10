@@ -9,7 +9,7 @@
 //     responses so an error page can never poison the cache.
 //  4. A new worker activates immediately, and the page is told so it can refresh at a safe moment.
 
-const VERSION = 'v4';
+const VERSION = 'v5';
 const SHELL_CACHE = `penguin-view-shell-${VERSION}`;
 const ASSET_CACHE = `penguin-view-assets-${VERSION}`;
 const STATIC_CACHE = `penguin-view-static-${VERSION}`;
@@ -23,7 +23,9 @@ const PRECACHE = [
   '/apple-touch-icon.png',
   '/favicon-32x32.png',
   '/favicon-16x16.png',
-  '/penguin_logo.jpg',
+  '/brand/logo-mark.webp',
+  '/brand/badge-96.png',
+  '/favicon.ico',
 ];
 
 self.addEventListener('install', (event) => {
@@ -67,8 +69,8 @@ self.addEventListener('push', (event) => {
 
   const options = {
     body: data.body || 'New message or invite received.',
-    icon: data.icon || '/penguin_logo.jpg',
-    badge: '/penguin_logo.jpg',
+    icon: data.icon || '/pwa-192x192.png',
+    badge: '/brand/badge-96.png',
     tag: data.tag || 'penguin-notif',
     renotify: true,
     data: data.url || '/',

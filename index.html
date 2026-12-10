@@ -17,12 +17,94 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="icon" type="image/png" href="/pwa-192x192.png" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="preload" as="image" href="/brand/logo-mark.webp" type="image/webp" />
     <meta name="msapplication-TileColor" content="#08090c" />
     <meta name="msapplication-TileImage" content="/pwa-512x512.png" />
     <meta name="application-name" content="Penguin View" />
   </head>
   <body class="bg-ink text-fg antialiased overflow-x-hidden min-h-screen">
+    <!--
+      Penguin View splash. Pure HTML/CSS so it paints on the very first frame (before the JS bundle).
+      React hides it with window.__pvHideSplash() once the session is ready.
+    -->
+    <style>
+      #pv-splash{position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#08090c;overflow:hidden;font-family:"Inter Tight","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;transition:opacity .6s cubic-bezier(.16,1,.3,1),transform .7s cubic-bezier(.16,1,.3,1),filter .6s ease}
+      #pv-splash.out{opacity:0;transform:scale(1.06);filter:blur(6px);pointer-events:none}
+      #pv-splash .bars:before,#pv-splash .bars:after{content:"";position:absolute;left:0;right:0;height:9vh;background:#000;z-index:3;transition:transform .7s cubic-bezier(.16,1,.3,1)}
+      #pv-splash .bars:before{top:0}#pv-splash .bars:after{bottom:0}
+      #pv-splash.out .bars:before{transform:translateY(-100%)}#pv-splash.out .bars:after{transform:translateY(100%)}
+      #pv-splash .glow{position:absolute;width:min(130vw,1100px);aspect-ratio:1;border-radius:50%;background:radial-gradient(closest-side,rgba(90,169,255,.30),rgba(59,142,245,.10) 45%,transparent 70%);animation:pvBreathe 3.2s ease-in-out infinite}
+      #pv-splash .beam{position:absolute;top:-20vh;left:50%;width:min(70vw,620px);height:85vh;transform:translateX(-50%);background:conic-gradient(from 180deg at 50% 0%,transparent 160deg,rgba(140,190,255,.10) 175deg,rgba(170,210,255,.16) 180deg,rgba(140,190,255,.10) 185deg,transparent 200deg);filter:blur(8px);animation:pvBeam 6s ease-in-out infinite;transform-origin:50% 0}
+      #pv-splash .dust{position:absolute;inset:0;background-image:radial-gradient(1.5px 1.5px at 20% 30%,rgba(255,255,255,.5),transparent 60%),radial-gradient(1px 1px at 70% 20%,rgba(255,255,255,.45),transparent 60%),radial-gradient(1.5px 1.5px at 80% 70%,rgba(160,200,255,.5),transparent 60%),radial-gradient(1px 1px at 30% 80%,rgba(255,255,255,.35),transparent 60%),radial-gradient(1px 1px at 55% 55%,rgba(160,200,255,.4),transparent 60%),radial-gradient(1.5px 1.5px at 12% 62%,rgba(255,255,255,.35),transparent 60%),radial-gradient(1px 1px at 88% 40%,rgba(255,255,255,.4),transparent 60%);animation:pvDrift 14s linear infinite;opacity:.8}
+      #pv-splash .stage{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center}
+      #pv-splash .orbit{position:relative;width:clamp(170px,42vw,240px);aspect-ratio:1;display:flex;align-items:center;justify-content:center}
+      #pv-splash .ring{position:absolute;inset:-6%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 62%,rgba(90,169,255,.0) 62%,rgba(90,169,255,.9) 80%,#bfe0ff 84%,transparent 86%);-webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));mask:radial-gradient(farthest-side,transparent calc(100% - 3px),#000 calc(100% - 2px));animation:pvSpin 1.6s linear infinite;filter:drop-shadow(0 0 6px rgba(90,169,255,.8))}
+      #pv-splash .ring2{position:absolute;inset:-6%;border-radius:50%;border:1px solid rgba(255,255,255,.06)}
+      #pv-splash .mascot{width:92%;height:auto;animation:pvFloat 3s ease-in-out infinite,pvIn .9s cubic-bezier(.16,1,.3,1) both;filter:drop-shadow(0 18px 30px rgba(0,0,0,.6))}
+      #pv-splash .shadow{position:absolute;bottom:-8%;width:46%;height:7%;border-radius:50%;background:rgba(0,0,0,.65);filter:blur(8px);animation:pvShadow 3s ease-in-out infinite}
+      #pv-splash .word{margin-top:clamp(26px,5vh,40px);font-weight:800;letter-spacing:-.03em;font-size:clamp(28px,6vw,40px);color:#fff;display:flex;gap:.02em}
+      #pv-splash .word span{display:inline-block;opacity:0;transform:translateY(10px);animation:pvLetter .6s cubic-bezier(.16,1,.3,1) forwards}
+      #pv-splash .word .v{color:#5aa9ff}
+      #pv-splash .tag{margin-top:10px;height:20px;font:500 13.5px/20px "Inter",system-ui,sans-serif;color:#8d93a1;letter-spacing:.01em;transition:opacity .35s ease,transform .35s ease}
+      #pv-splash .tag.swap{opacity:0;transform:translateY(4px)}
+      #pv-splash .bar{margin-top:22px;width:132px;height:3px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}
+      #pv-splash .bar i{display:block;height:100%;width:40%;border-radius:9px;background:linear-gradient(90deg,transparent,#5aa9ff,#bfe0ff);animation:pvLoad 1.15s cubic-bezier(.65,0,.35,1) infinite}
+      #pv-splash .slow{position:absolute;bottom:calc(9vh + 24px);z-index:4;display:none;align-items:center;gap:10px;font:500 13px "Inter",system-ui,sans-serif;color:#a3a8b4}
+      #pv-splash .slow button{height:36px;padding:0 14px;border-radius:9px;border:0;background:#fff;color:#0a0b0f;font:600 13px "Inter",system-ui,sans-serif;cursor:pointer}
+      #pv-splash.is-slow .slow{display:flex}
+      @keyframes pvSpin{to{transform:rotate(360deg)}}
+      @keyframes pvFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+      @keyframes pvShadow{0%,100%{transform:scaleX(1);opacity:.65}50%{transform:scaleX(.82);opacity:.4}}
+      @keyframes pvIn{from{opacity:0;transform:scale(.86) translateY(14px)}to{opacity:1;transform:none}}
+      @keyframes pvBreathe{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.08);opacity:1}}
+      @keyframes pvBeam{0%,100%{transform:translateX(-50%) rotate(-7deg)}50%{transform:translateX(-50%) rotate(7deg)}}
+      @keyframes pvDrift{from{transform:translateY(0)}to{transform:translateY(-40px)}}
+      @keyframes pvLetter{to{opacity:1;transform:none}}
+      @keyframes pvLoad{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+      @media (prefers-reduced-motion:reduce){#pv-splash *{animation-duration:0s!important;animation-iteration-count:1!important}#pv-splash .word span{opacity:1;transform:none}}
+    </style>
+    <div id="pv-splash" role="status" aria-live="polite" aria-label="Loading Penguin View">
+      <div class="glow"></div>
+      <div class="beam"></div>
+      <div class="dust"></div>
+      <div class="bars"></div>
+      <div class="stage">
+        <div class="orbit">
+          <div class="ring2"></div>
+          <div class="ring"></div>
+          <div class="shadow"></div>
+          <img class="mascot" src="/brand/logo-mark.webp" alt="" width="512" height="486" decoding="async" fetchpriority="high" />
+        </div>
+        <div class="word" aria-hidden="true"><span style="animation-delay:.25s">P</span><span style="animation-delay:.29s">e</span><span style="animation-delay:.33s">n</span><span style="animation-delay:.37s">g</span><span style="animation-delay:.41s">u</span><span style="animation-delay:.45s">i</span><span style="animation-delay:.49s">n</span><span style="width:.22em"></span><span class="v" style="animation-delay:.6s">V</span><span class="v" style="animation-delay:.64s">i</span><span class="v" style="animation-delay:.68s">e</span><span class="v" style="animation-delay:.72s">w</span></div>
+        <div class="tag" id="pv-tag">Dimming the lights…</div>
+        <div class="bar"><i></i></div>
+      </div>
+      <div class="slow">Taking longer than usual. <button type="button" onclick="location.reload()">Reload</button></div>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('pv-splash');
+        var tag = document.getElementById('pv-tag');
+        var lines = ['Dimming the lights…', 'Popping the popcorn…', 'Finding the best seats…', 'Syncing the projector…', 'Saving a seat for Bunny…', 'Warming up the screen…'];
+        var i = 0, start = Date.now();
+        var rot = setInterval(function () {
+          tag.classList.add('swap');
+          setTimeout(function () { i = (i + 1) % lines.length; tag.textContent = lines[i]; tag.classList.remove('swap'); }, 350);
+        }, 2200);
+        var slow = setTimeout(function () { el.classList.add('is-slow'); }, 15000);
+        window.__pvHideSplash = function () {
+          if (!el || el.classList.contains('out')) return;
+          // Show it for at least ~1.1s so it reads as intentional, never as a flicker.
+          var wait = Math.max(0, 1100 - (Date.now() - start));
+          setTimeout(function () {
+            clearInterval(rot); clearTimeout(slow);
+            el.classList.add('out');
+            setTimeout(function () { el && el.parentNode && el.parentNode.removeChild(el); el = null; }, 750);
+          }, wait);
+        };
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

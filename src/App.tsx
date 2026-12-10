@@ -11,7 +11,6 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { WelcomePopup } from './components/WelcomePopup';
 import { UploadProvider } from './context/UploadContext';
 import { UploadQueueBar } from './components/UploadQueueBar';
-import { BrandMark } from './components/shell/BrandMark';
 
 type DemoUser = { uid: string; displayName: string; isDemo: true };
 
@@ -213,18 +212,14 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // The splash lives in index.html (paints before this bundle loads); lift it once we know who you are.
+  useEffect(() => {
+    if (!loading) (window as any).__pvHideSplash?.();
+  }, [loading]);
+
   if (loading) {
-    return (
-      <div className="fixed inset-0 flex flex-col items-center justify-center bg-ink">
-        <div className="animate-fade-in flex flex-col items-center">
-          <BrandMark size={56} />
-          <div className="mt-8 h-[3px] w-28 rounded-full bg-white/10 overflow-hidden">
-            <div className="h-full w-1/3 rounded-full bg-accent animate-[loadbar_1.1s_ease-in-out_infinite]" />
-          </div>
-        </div>
-        <style>{`@keyframes loadbar{0%{transform:translateX(-110%)}100%{transform:translateX(330%)}}`}</style>
-      </div>
-    );
+    // The index.html splash is covering the screen; render nothing underneath to avoid a flash.
+    return <div className="fixed inset-0 bg-ink" aria-hidden />;
   }
 
   if (!user || !profile) {

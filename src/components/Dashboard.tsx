@@ -27,6 +27,9 @@ const VALID_TABS: AppTab[] = ['home', 'movie', 'series', 'anime', 'search', 'tog
 export const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, onStartRoom, onJoinRoom, onOpenWelcome }) => {
   // Remember the tab across the trip into the player and back.
   const [tab, setTabState] = useState<AppTab>(() => {
+    // Home-screen shortcuts open /?tab=together or /?tab=mylist
+    const fromUrl = new URLSearchParams(window.location.search).get('tab') as AppTab | null;
+    if (fromUrl && VALID_TABS.includes(fromUrl)) return fromUrl;
     const saved = sessionStorage.getItem(TAB_KEY) as AppTab | null;
     return saved && VALID_TABS.includes(saved) ? saved : 'home';
   });

@@ -1,16 +1,24 @@
 {
-  "name": "Penguin View - Video Sync & Social Watch",
+  "name": "Penguin View",
   "short_name": "Penguin View",
-  "description": "Global movie sync, anime folder playlist engine, and real-time social watch parties.",
+  "description": "Movies, series and anime you watch together, perfectly in sync.",
   "start_url": "/",
   "id": "/",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "display_override": [
+    "window-controls-overlay",
+    "standalone",
+    "minimal-ui"
+  ],
   "background_color": "#08090c",
   "theme_color": "#08090c",
   "orientation": "any",
-  "categories": ["entertainment", "video", "social"],
+  "categories": [
+    "entertainment",
+    "video",
+    "social"
+  ],
   "icons": [
     {
       "src": "/pwa-192x192.png",
@@ -37,26 +45,38 @@
       "purpose": "any"
     },
     {
-      "src": "/penguin_logo.jpg",
+      "src": "/brand/app-icon-1024-rounded.png",
       "sizes": "1024x1024",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     }
   ],
   "shortcuts": [
     {
-      "name": "Create Watch Room",
-      "short_name": "Watch Room",
-      "description": "Start a real-time synchronized watch party",
-      "url": "/?action=create",
-      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "name": "Watch together",
+      "short_name": "Together",
+      "description": "Start or join a synced watch party",
+      "url": "/?tab=together",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     },
     {
-      "name": "My Watchlist",
-      "short_name": "Watchlist",
-      "description": "View your saved movies and anime series",
-      "url": "/?tab=watchlist",
-      "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192", "type": "image/png" }]
+      "name": "My List",
+      "short_name": "My List",
+      "description": "Your saved movies and series",
+      "url": "/?tab=mylist",
+      "icons": [
+        {
+          "src": "/pwa-192x192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }
