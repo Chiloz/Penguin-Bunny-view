@@ -6,6 +6,7 @@ import { UserProfile } from '../../types';
 import { Avatar } from '../shell/Avatar';
 import { requestNotificationPermission, sendPushNotification } from '../../utils/notifications';
 import { ACCENTS } from '../shell/accent';
+import { JokachiCredit } from '../shell/JokachiCredit';
 
 interface ProfileScreenProps {
   currentUser: UserProfile;
@@ -259,7 +260,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ currentUser, frien
         <Row icon={<LogOut className="w-[18px] h-[18px]" />} label={isGuest ? 'Leave guest session' : 'Sign out'} onClick={onLogout} danger />
       </Section>
 
-      <p className="text-center text-xs text-faint pb-4">Penguin View · v2.0</p>
+      <section>
+        <h2 className="eyebrow mb-2.5 px-1">About</h2>
+        <JokachiCredit variant="card" />
+        <p className="text-center text-xs text-faint mt-4">Penguin View · v2.1</p>
+      </section>
     </div>
   );
 };

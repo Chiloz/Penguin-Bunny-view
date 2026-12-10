@@ -10,6 +10,7 @@ import { setDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { BrandMark, BrandLockup } from './shell/BrandMark';
+import { JokachiCredit } from './shell/JokachiCredit';
 
 interface AuthProps {
   onAuthSuccess: (uid: string) => void;
@@ -277,6 +278,10 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
           </div>
         </div>
       </main>
+
+      <footer className="relative flex justify-center px-5 pb-[max(env(safe-area-inset-bottom),20px)] pt-2">
+        <JokachiCredit />
+      </footer>
     </div>
   );
 };

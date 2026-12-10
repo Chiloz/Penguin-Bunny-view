@@ -50,6 +50,9 @@
       #pv-splash .tag.swap{opacity:0;transform:translateY(4px)}
       #pv-splash .bar{margin-top:22px;width:132px;height:3px;border-radius:9px;background:rgba(255,255,255,.08);overflow:hidden}
       #pv-splash .bar i{display:block;height:100%;width:40%;border-radius:9px;background:linear-gradient(90deg,transparent,#5aa9ff,#bfe0ff);animation:pvLoad 1.15s cubic-bezier(.65,0,.35,1) infinite}
+      #pv-splash .credit{position:absolute;bottom:calc(9vh + 18px);z-index:4;font:600 10.5px/1 "Inter",system-ui,sans-serif;letter-spacing:.32em;text-transform:uppercase;color:#6b7180;opacity:0;animation:pvLetter .8s ease .9s forwards;transform:none}
+      #pv-splash .credit b{color:#c9ccd4;font-weight:700}
+      #pv-splash.is-slow .credit{display:none}
       #pv-splash .slow{position:absolute;bottom:calc(9vh + 24px);z-index:4;display:none;align-items:center;gap:10px;font:500 13px "Inter",system-ui,sans-serif;color:#a3a8b4}
       #pv-splash .slow button{height:36px;padding:0 14px;border-radius:9px;border:0;background:#fff;color:#0a0b0f;font:600 13px "Inter",system-ui,sans-serif;cursor:pointer}
       #pv-splash.is-slow .slow{display:flex}
@@ -80,6 +83,7 @@
         <div class="tag" id="pv-tag">Dimming the lights…</div>
         <div class="bar"><i></i></div>
       </div>
+      <div class="credit">A <b>JOKACHI</b> production</div>
       <div class="slow">Taking longer than usual. <button type="button" onclick="location.reload()">Reload</button></div>
     </div>
     <script>

@@ -12,6 +12,7 @@ import { ProfileScreen } from './screens/ProfileScreen';
 import { TogetherScreen } from './screens/TogetherScreen';
 import { MyListScreen } from './screens/MyListScreen';
 import { sendPushNotification } from '../utils/notifications';
+import { AppFooter } from './shell/JokachiCredit';
 
 interface DashboardProps {
   currentUser: UserProfile;
@@ -147,6 +148,8 @@ export const Dashboard: React.FC<DashboardProps> = ({ currentUser, onLogout, onS
           />
         )}
       </main>
+
+      <AppFooter />
 
       <BottomNav tab={tab} onTab={(t) => { if (t !== 'search') setSearchQuery(''); setTab(t); }} invites={invites} />
 
