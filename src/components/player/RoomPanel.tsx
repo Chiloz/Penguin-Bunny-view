@@ -29,7 +29,7 @@ interface RoomPanelProps {
   onShare: () => void;
   /** Controls the tab from outside (the player's member badge opens "people"). */
   forcedTab?: Tab | null;
-  /** Live room chat (laptops). When given, the first tab becomes "Chat" instead of "React". */
+  /** Live room chat. When given, the first tab becomes "Chat" instead of "React". */
   chat?: React.ReactNode;
   chatUnread?: number;
   onTabChange?: (tab: Tab) => void;

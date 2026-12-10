@@ -284,10 +284,10 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
   useEffect(() => engine.onEnded(() => { if (flow.current.canNext) goNext(); }), [engine, goNext]);
 
   // -------------------------------------------------------------------------
-  // Laptop fullscreen: the chat sidebar is hidden, so new room messages pop up as a toast
+  // Fullscreen / landscape: the chat panel is hidden, so new room messages pop up as a toast
   // -------------------------------------------------------------------------
   useEffect(() => {
-    if (narrow || !fullscreenLike) { setChatToast(null); return; }
+    if (!fullscreenLike) { setChatToast(null); return; }
     let first = true;
     const q = query(collection(db, `rooms/${roomId}/messages`), orderBy('timestamp', 'desc'), limit(1));
     const unsub = onSnapshot(q, (snap) => {
@@ -299,7 +299,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
       });
     }, () => {});
     return () => unsub();
-  }, [narrow, fullscreenLike, roomId, currentUser.uid]);
+  }, [fullscreenLike, roomId, currentUser.uid]);
 
   useEffect(() => {
     if (!chatToast) return;
@@ -652,7 +652,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
 
           {/* Fullscreen chat toast (laptops) */}
           {chatToast && (
-            <div key={chatToast.id} className="absolute left-4 bottom-28 z-40 max-w-sm pointer-events-none animate-fade-up">
+            <div key={chatToast.id} className="absolute left-4 bottom-24 sm:bottom-28 z-40 max-w-[70%] sm:max-w-sm pointer-events-none animate-fade-up">
               <div className="px-3.5 py-2.5 rounded-2xl bg-black/70 backdrop-blur-md border border-white/10 shadow-2xl">
                 <p className="text-[11px] font-semibold text-accent leading-none mb-1">{chatToast.senderName}</p>
                 <p className="text-sm text-white leading-snug line-clamp-3 break-words">{chatToast.text}</p>
@@ -821,7 +821,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
             onShare={() => setShareOpen(true)}
             onTabChange={(t) => { panelTabRef.current = t; if (t === 'chat') setChatUnread(0); }}
             chatUnread={chatUnread}
-            chat={!narrow ? (
+            chat={(
               <RoomChat
                 roomId={roomId}
                 currentUser={currentUser}
@@ -831,7 +831,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
                   if (panelTabRef.current !== 'chat') setChatUnread((n) => n + 1);
                 }}
               />
-            ) : undefined}
+            )}
           />
         </aside>
       )}

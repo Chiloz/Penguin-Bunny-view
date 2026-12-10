@@ -38,7 +38,7 @@ const toMs = (t: any): number => {
 const timeLabel = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 /**
- * Live room chat for the laptop sidebar. Messages live in rooms/{roomId}/messages (last 150 shown).
+ * Live room chat (laptop sidebar, and the panel under the video on phones). Messages live in rooms/{roomId}/messages (last 150 shown).
  * Typing never touches playback: the keyboard shortcuts in the player ignore inputs.
  */
 export const RoomChat: React.FC<RoomChatProps> = ({ roomId, currentUser, hostId, onReact, onIncoming }) => {
@@ -239,8 +239,10 @@ export const RoomChat: React.FC<RoomChatProps> = ({ roomId, currentUser, hostId,
             }}
             onKeyDown={onKeyDown}
             placeholder="Message the room"
-            className="flex-1 min-w-0 resize-none bg-transparent py-2 text-[13.5px] text-white placeholder:text-faint focus:outline-none max-h-[110px] leading-snug"
-            style={{ fontSize: 14 }}
+            enterKeyHint="send"
+            autoComplete="off"
+            // 16px on phones: iOS zooms the whole page into any input with smaller text.
+            className="flex-1 min-w-0 resize-none bg-transparent py-2 text-[16px] sm:text-[14px] text-white placeholder:text-faint focus:outline-none max-h-[110px] leading-snug"
           />
           <button type="submit" disabled={!text.trim()} aria-label="Send" className="w-9 h-9 shrink-0 rounded-lg bg-accent-strong text-white flex items-center justify-center disabled:opacity-30 disabled:bg-transparent disabled:text-muted transition-all active:scale-90">
             <SendHorizontal className="w-[17px] h-[17px]" />
