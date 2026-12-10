@@ -463,13 +463,34 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({ roomId, currentUser, o
     return () => evts.forEach((n) => document.removeEventListener(n, sync));
   }, []);
 
+  // Landscape-phone mode follows how the PHONE is held, never the viewport size. An on-screen keyboard
+  // makes the viewport short and wide, and treating that as "landscape" hid the chat panel while
+  // someone was typing (the keyboard popped up and instantly closed).
   useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const mq = window.matchMedia('(orientation: landscape) and (max-height: 520px)');
-    const update = () => setLandscapePhone(mq.matches && isMobile);
+    if (!isMobile) { setLandscapePhone(false); return; }
+    const isTyping = () => {
+      const a = document.activeElement as HTMLElement | null;
+      return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable);
+    };
+    const update = () => {
+      if (isTyping()) return;
+      const type: string | undefined = (screen as any).orientation?.type;
+      const legacy = (window as any).orientation;
+      const landscape = type ? type.startsWith('landscape') : typeof legacy === 'number' ? Math.abs(legacy) === 90 : screen.width > screen.height;
+      setLandscapePhone(landscape && Math.min(screen.width, screen.height) <= 520);
+    };
     update();
-    mq.addEventListener?.('change', update);
-    return () => mq.removeEventListener?.('change', update);
+    const so: any = (screen as any).orientation;
+    so?.addEventListener?.('change', update);
+    window.addEventListener('orientationchange', update);
+    // Re-check once typing ends (the phone may have been rotated meanwhile).
+    const onFocusOut = () => setTimeout(update, 50);
+    document.addEventListener('focusout', onFocusOut);
+    return () => {
+      so?.removeEventListener?.('change', update);
+      window.removeEventListener('orientationchange', update);
+      document.removeEventListener('focusout', onFocusOut);
+    };
   }, []);
 
   useEffect(() => {
