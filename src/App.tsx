@@ -130,12 +130,16 @@ export default function App() {
     const welcomedKey = `pv_welcomed_${profile.uid}`;
     const justLoggedIn = sessionStorage.getItem('just_logged_in') === 'true';
     if (!sessionStorage.getItem(welcomedKey) || justLoggedIn) {
-      sessionStorage.setItem(welcomedKey, 'true');
-      sessionStorage.removeItem('just_logged_in');
-      const t = setTimeout(() => setIsWelcomeOpen(true), 700);
+      // Only mark as welcomed once it has actually opened: the profile snapshot often fires twice
+      // (cache, then server) and cancelling this timer used to swallow the greeting for good.
+      const t = setTimeout(() => {
+        sessionStorage.setItem(welcomedKey, 'true');
+        sessionStorage.removeItem('just_logged_in');
+        setIsWelcomeOpen(true);
+      }, 700);
       return () => clearTimeout(t);
     }
-  }, [profile, activeRoomId]);
+  }, [profile?.uid, activeRoomId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Start a room for a title (cloud stream, or local-file room when there is no URL)
   const handleStartRoom = async (
