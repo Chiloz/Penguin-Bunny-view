@@ -1,0 +1,137 @@
+{
+  "name": "penguin-view-desktop",
+  "productName": "Penguin View",
+  "version": "1.0.0",
+  "description": "Movies, series and anime you watch together, perfectly in sync.",
+  "author": {
+    "name": "JOKACHI (Josaphat Chilokoto)",
+    "email": "josaphatkychiloz@gmail.com",
+    "url": "https://josaphatchilokoto.space"
+  },
+  "homepage": "https://penguin-view-sync.web.app",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dev": "cross-env PV_APP_URL=http://localhost:3000 electron .",
+    "dist:linux": "electron-builder --linux deb --x64",
+    "dist:win": "electron-builder --win nsis --x64",
+    "dist:mac": "electron-builder --mac dmg --universal"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "cross-env": "^7.0.3",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.jokachi.penguinview",
+    "productName": "Penguin View",
+    "copyright": "\u00a9 2026 JOKACHI",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "offline.html",
+      "assets/**/*",
+      "package.json"
+    ],
+    "protocols": [
+      {
+        "name": "Penguin View",
+        "schemes": [
+          "penguinview"
+        ]
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Chiloz",
+        "repo": "Penguin-Bunny-view",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "PenguinView-Setup-Windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Penguin View",
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "artifactName": "PenguinView-macOS-Universal.${ext}"
+    },
+    "dmg": {
+      "title": "Penguin View",
+      "sign": false
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "maintainer": "JOKACHI <josaphatkychiloz@gmail.com>",
+      "vendor": "JOKACHI",
+      "synopsis": "Watch movies together, perfectly in sync",
+      "executableName": "penguin-view",
+      "artifactName": "PenguinView-Linux-amd64.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "Penguin View",
+          "StartupWMClass": "Penguin View",
+          "MimeType": "x-scheme-handler/penguinview;"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "deb": {
+      "depends": [
+        "libnotify4",
+        "libxtst6",
+        "libnss3",
+        "libappindicator3-1 | libayatana-appindicator3-1"
+      ]
+    }
+  },
+  "desktopName": "penguin-view.desktop"
+}

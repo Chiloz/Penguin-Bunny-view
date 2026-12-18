@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.jokachi.penguinview",
+      "sha256_cert_fingerprints": [
+        "F2:84:78:CB:2F:7B:5F:F2:2B:8C:EE:9E:68:AD:C7:82:9C:D4:8A:DE:6B:E3:C6:7A:6A:A6:CE:4B:18:97:F8:00"
+      ]
+    }
+  }
+]

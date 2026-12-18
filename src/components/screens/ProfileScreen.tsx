@@ -5,6 +5,7 @@ import { db, handleFirestoreError, OperationType } from '../../firebase';
 import { UserProfile } from '../../types';
 import { Avatar } from '../shell/Avatar';
 import { requestNotificationPermission, sendPushNotification } from '../../utils/notifications';
+import { currentNotificationPermission } from '../../native/bridge';
 import { ACCENTS } from '../shell/accent';
 import { JokachiCredit } from '../shell/JokachiCredit';
 
@@ -81,11 +82,11 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({ currentUser, frien
   };
 
   // Notifications ----------------------------------------------------------------
-  const [notif, setNotif] = useState<string>(() => ('Notification' in window ? Notification.permission : 'unsupported'));
+  const [notif, setNotif] = useState<string>(() => currentNotificationPermission());
   const enableNotifs = async () => {
-    const ok = await requestNotificationPermission();
-    if ('Notification' in window) setNotif(Notification.permission);
-    if (ok) sendPushNotification('Notifications are on', { body: "You'll hear about messages and watch invites from friends." });
+    const result = await requestNotificationPermission();
+    setNotif(currentNotificationPermission());
+    if (result === 'granted') sendPushNotification('Notifications are on', { body: "You'll hear about messages and watch invites from friends." });
   };
 
   // Friends ----------------------------------------------------------------------

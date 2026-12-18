@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { isNativeApp } from '../native/bridge';
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -15,6 +16,7 @@ export function usePWAInstall() {
   const [isInstalled, setIsInstalled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     return (
+      isNativeApp() ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true ||
       (window as any).__PWA_IS_INSTALLED__ === true

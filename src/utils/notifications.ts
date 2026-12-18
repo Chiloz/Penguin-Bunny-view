@@ -1,4 +1,5 @@
 // Notification and Audio Chime Utilities for Penguin View
+import { nativeKind, nativeNotify, requestNativeNotificationPermission } from '../native/bridge';
 
 /**
  * Detect if device is running iOS (iPhone / iPad)
@@ -73,6 +74,10 @@ export const requestNotificationPermission = async (): Promise<NotificationPermi
     return 'denied';
   }
 
+  // Android app: the WebView has no Notification API, the native plugin asks the OS instead.
+  const nativePerm = await requestNativeNotificationPermission();
+  if (nativePerm) return nativePerm;
+
   // Handle standard Notification API
   if ('Notification' in window) {
     try {
@@ -134,7 +139,15 @@ export const sendPushNotification = (
     );
   }
 
-  // 4. Dispatch System OS / Device Push Notification
+  // 4. Native apps: real OS notifications that bring the window forward when clicked.
+  if (nativeKind()) {
+    nativeNotify({ title, body: options.body, url: options.url, onClick: options.onClick }).then((shown) => {
+      if (!shown && nativeKind() === 'desktop') tryDirectNotification(title, options);
+    });
+    return;
+  }
+
+  // 5. Dispatch System OS / Device Push Notification
   if (typeof window === 'undefined' || !('Notification' in window)) {
     return;
   }

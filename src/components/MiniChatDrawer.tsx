@@ -1,3 +1,4 @@
+import { currentNotificationPermission } from '../native/bridge';
 import React, { useState, useEffect, useRef } from 'react';
 import { UserProfile, DirectMessage, ChatThreadSettings } from '../types';
 import { db } from '../firebase';
@@ -192,10 +193,8 @@ export const MiniChatDrawer: React.FC<MiniChatDrawerProps> = ({
 
   // Notification status
   const [notifPermission, setNotifPermission] = useState<string>(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window) {
-      return Notification.permission;
-    }
-    return 'default';
+    const p = currentNotificationPermission();
+    return p === 'unsupported' ? 'default' : p;
   });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);

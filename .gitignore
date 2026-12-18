@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# native shells
+desktop/node_modules/
+desktop/release/
+!desktop/build/

@@ -3,9 +3,11 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithCredential,
   sendPasswordResetEmail,
   GoogleAuthProvider,
 } from 'firebase/auth';
+import { isNativeApp, signInWithGoogleViaBrowser } from '../native/bridge';
 import { setDoc, doc, getDoc } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { Eye, EyeOff, Loader2 } from 'lucide-react';
@@ -116,8 +118,16 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess, onDemoLogin }) => {
     setError('');
     setLoading(true);
     try {
-      const provider = new GoogleAuthProvider();
-      const userCredential = await signInWithPopup(auth, provider);
+      let userCredential;
+      if (isNativeApp()) {
+        // Google blocks its sign-in page inside app webviews: sign in through the system browser
+        // and come back with the credential.
+        const { idToken, accessToken } = await signInWithGoogleViaBrowser();
+        userCredential = await signInWithCredential(auth, GoogleAuthProvider.credential(idToken || null, accessToken || null));
+      } else {
+        const provider = new GoogleAuthProvider();
+        userCredential = await signInWithPopup(auth, provider);
+      }
       const user = userCredential.user;
 
       // Check if user profile already exists

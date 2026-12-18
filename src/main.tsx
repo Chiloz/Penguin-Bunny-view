@@ -1,6 +1,8 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { NativeAuthPage } from './components/NativeAuthPage';
+import { initNativeShell } from './native/bridge';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter-tight';
 import '@fontsource/jetbrains-mono/500.css';
@@ -50,8 +52,12 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   });
 }
 
+// The desktop / Android apps open ?native-auth=1 in the system browser for Google sign-in.
+const isNativeAuthPage = new URLSearchParams(window.location.search).get('native-auth') === '1';
+if (!isNativeAuthPage) initNativeShell();
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    {isNativeAuthPage ? <NativeAuthPage /> : <App />}
   </StrictMode>,
 );

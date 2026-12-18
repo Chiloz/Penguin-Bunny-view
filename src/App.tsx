@@ -11,6 +11,7 @@ import { PullToRefresh } from './components/PullToRefresh';
 import { WelcomePopup } from './components/WelcomePopup';
 import { UploadProvider } from './context/UploadContext';
 import { UploadQueueBar } from './components/UploadQueueBar';
+import { GetAppBanner } from './components/GetTheApp';
 
 type DemoUser = { uid: string; displayName: string; isDemo: true };
 
@@ -228,6 +229,8 @@ export default function App() {
 
   if (!user || !profile) {
     return (
+      <>
+      <GetAppBanner />
       <Auth
         onAuthSuccess={() => {}}
         onDemoLogin={(guestName) => {
@@ -236,6 +239,7 @@ export default function App() {
           setUser({ uid: demoUid, displayName: guestName || 'Guest', isDemo: true });
         }}
       />
+      </>
     );
   }
 
@@ -269,6 +273,8 @@ export default function App() {
             />
           )}
         </div>
+
+        <GetAppBanner hidden={!!activeRoomId || updateReady} />
 
         {updateReady && !activeRoomId && (
           <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] md:bottom-6 inset-x-3 z-[60] flex justify-center pointer-events-none">

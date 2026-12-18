@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { LiquidGlassCard } from './LiquidGlassCard';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { NativeDownloadsPanel } from './GetTheApp';
+import { isNativeApp } from '../native/bridge';
 
 interface InstallAppModalProps {
   isOpen: boolean;
@@ -84,6 +86,15 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({ isOpen, onClos
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {/* Real desktop / Android apps (built by the release workflow) */}
+          {!isNativeApp() && (
+            <div className="space-y-2">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300/80">Recommended · the full app</div>
+              <NativeDownloadsPanel compact />
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 pt-2">Or install the lightweight web version</div>
+            </div>
+          )}
 
           {/* 1-Click Native Install Button (When browser prompt is ready) */}
           {isInstallable && !isInstalled && (
