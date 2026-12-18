@@ -31,3 +31,25 @@ The project uses the personal Firebase account (`josaphatkychiloz@gmail.com`), p
 | `src/components/VideoPlayer.tsx` | Player screen, controls, episodes, invites |
 | `src/utils/watchHistory.ts` | Continue watching (stored per device) |
 | `firestore.rules` | Security rules |
+
+## Native apps
+
+| App | Built from | Output |
+| --- | --- | --- |
+| Windows | `desktop/` (Electron) | `PenguinView-Setup-Windows.exe` |
+| macOS (Apple Silicon + Intel) | `desktop/` (Electron, universal) | `PenguinView-macOS-Universal.dmg` |
+| Linux | `desktop/` (Electron) | `PenguinView-Linux-amd64.deb` |
+| Android | `android/` (Capacitor) | `PenguinView-Android.apk` |
+
+The apps load the live site, so a deploy to `main` updates them too. Rebuild the apps only when
+`desktop/`, `android/` or `capacitor.config.ts` change.
+
+```bash
+git tag v1.0.1 && git push origin v1.0.1   # builds all four and publishes a GitHub Release
+cd desktop && npm install && npm start      # run the desktop shell locally
+cd desktop && npm run dev                   # desktop shell against http://localhost:3000
+```
+
+The Android release build needs the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`
+repository secrets; without them CI builds a debug-signed APK. Web code talks to the shells only
+through `src/native/bridge.ts`.
