@@ -45,7 +45,7 @@ The apps load the live site, so a deploy to `main` updates them too. Rebuild the
 `desktop/`, `android/` or `capacitor.config.ts` change.
 
 ```bash
-git tag v1.0.1 && git push origin v1.0.1   # builds all four and publishes a GitHub Release
+git push origin main:release                # builds all four and publishes a GitHub Release (version from desktop/package.json)
 cd desktop && npm install && npm start      # run the desktop shell locally
 cd desktop && npm run dev                   # desktop shell against http://localhost:3000
 ```
