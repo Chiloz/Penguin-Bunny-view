@@ -20,6 +20,9 @@ export function NativeAuthPage() {
 
   useEffect(() => {
     document.title = 'Sign in · Penguin View';
+    // index.html's splash covers everything until someone lifts it; App does that normally,
+    // this page has to do it itself or the browser shows the loading splash forever.
+    (window as any).__pvHideSplash?.();
   }, []);
 
   const signIn = async () => {
