@@ -230,10 +230,10 @@ export type DownloadTarget = {
 const RELEASE = 'https://github.com/Chiloz/Penguin-Bunny-view/releases/latest/download';
 
 export const DOWNLOADS: DownloadTarget[] = [
-  { id: 'windows', label: 'Windows', file: `${RELEASE}/PenguinView-Setup-Windows.exe`, size: '~100 MB', note: 'Windows 10 and 11 (64-bit). If SmartScreen appears: More info → Run anyway.' },
-  { id: 'mac', label: 'macOS', file: `${RELEASE}/PenguinView-macOS-Universal.dmg`, size: '~230 MB', note: 'One download for Apple Silicon (M1 and newer) and Intel Macs. First open: right-click → Open, or System Settings → Privacy & Security → Open Anyway.' },
-  { id: 'linux', label: 'Linux', file: `${RELEASE}/PenguinView-Linux-amd64.deb`, size: '~105 MB', note: 'Ubuntu, Mint, Debian and friends (64-bit). Install: sudo apt install ./PenguinView-Linux-amd64.deb' },
-  { id: 'android', label: 'Android', file: `${RELEASE}/PenguinView-Android.apk`, size: '~12 MB', note: 'Android 8 and newer. Allow "Install unknown apps" for your browser when asked.' },
+  { id: 'windows', label: 'Windows', file: `${RELEASE}/PenguinView-Setup-Windows.exe`, size: '~117 MB', note: 'Windows 10 and 11 (64-bit). If SmartScreen appears: More info → Run anyway.' },
+  { id: 'mac', label: 'macOS', file: `${RELEASE}/PenguinView-macOS-Universal.dmg`, size: '~218 MB', note: 'One download for Apple Silicon (M1 and newer) and Intel Macs. First open: right-click → Open, or System Settings → Privacy & Security → Open Anyway.' },
+  { id: 'linux', label: 'Linux', file: `${RELEASE}/PenguinView-Linux-amd64.deb`, size: '~99 MB', note: 'Ubuntu, Mint, Debian and friends (64-bit). Install: sudo apt install ./PenguinView-Linux-amd64.deb' },
+  { id: 'android', label: 'Android', file: `${RELEASE}/PenguinView-Android.apk`, size: '~3 MB', note: 'Android 8 and newer. Allow "Install unknown apps" for your browser when asked.' },
 ];
 
 export function detectDownloadTarget(): DownloadTarget['id'] | null {
