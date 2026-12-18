@@ -1,7 +1,7 @@
 {
   "name": "penguin-view-desktop",
   "productName": "Penguin View",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Movies, series and anime you watch together, perfectly in sync.",
   "author": {
     "name": "JOKACHI (Josaphat Chilokoto)",
@@ -108,7 +108,7 @@
           ]
         }
       ],
-      "icon": "build/icon.png",
+      "icon": "build/icons",
       "category": "AudioVideo",
       "maintainer": "JOKACHI <josaphatkychiloz@gmail.com>",
       "vendor": "JOKACHI",
@@ -118,7 +118,7 @@
       "desktop": {
         "entry": {
           "Name": "Penguin View",
-          "StartupWMClass": "Penguin View",
+          "StartupWMClass": "penguin-view",
           "MimeType": "x-scheme-handler/penguinview;"
         }
       },
